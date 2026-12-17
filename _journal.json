@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796381857068,
+      "tag": "0000_create_expenses",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796401922250,
+      "tag": "0001_create_incomes_and_budgets",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796405924101,
+      "tag": "0002_unified_transactions_accounts_categories",
+      "breakpoints": true
+    }
+  ]
+}
