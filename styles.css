@@ -2567,14 +2567,22 @@ button.soft-btn{cursor:pointer}
 .account-detail-overlay .account-detail-head-actions{margin-inline-start:auto}
 @media(max-width:370px){.account-detail-overlay .account-detail-top{padding-inline:0;gap:.42rem}.account-detail-overlay .account-detail-close-icon,.account-detail-overlay .account-more-button{width:2.4rem;height:2.4rem;min-width:2.4rem;min-height:2.4rem}}
 
-/* استيراد رسالة البنك — مساحة مختصرة وهادئة */
-.ep-paste-card{margin:.8rem 0 .15rem;padding:.7rem .8rem;border:1px solid var(--border);border-radius:13px;background:var(--card)}
-.ep-paste-head{display:flex;align-items:center;margin-bottom:.5rem;font-weight:650;font-size:.9rem}
-.ep-paste-head span{display:flex;align-items:center;gap:.45rem}
-.ep-paste-head svg{width:1rem;height:1rem;color:var(--muted-fg)}
-.ep-paste-card textarea{display:block;width:100%;box-sizing:border-box;min-height:3.5rem;padding:.6rem .7rem;border:1px solid var(--input);border-radius:9px;background:var(--background);color:var(--foreground);font:inherit;font-size:.88rem;resize:vertical;direction:auto}
-.ep-paste-actions{display:flex;align-items:center;gap:.6rem;margin-top:.5rem;flex-wrap:wrap}
-.ep-paste-card .btn{min-height:2.25rem;margin:0;padding:.45rem .8rem;font-size:.82rem}
-.ep-paste-hint{flex:1;min-width:8rem;margin:0;color:var(--muted-fg);font-size:.75rem}
+/* لصق البنك: زر مختصر بأيقونة لصق واضحة وعنوان مباشر */
+.ep-paste-tools{display:flex;align-items:center;justify-content:flex-start;gap:.55rem;min-height:2.5rem;margin:.55rem 0 .1rem}
+.ep-paste-icon-btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-height:2.55rem;padding:0 .9rem;border:1px solid color-mix(in srgb,var(--primary) 24%,var(--border));border-radius:.9rem;background:color-mix(in srgb,var(--primary) 9%,var(--card));color:var(--primary);font:inherit;font-size:.82rem;font-weight:650;cursor:pointer;transition:transform .15s ease,opacity .15s ease}
+.ep-paste-icon-btn svg{width:1.2rem;height:1.2rem;flex:0 0 auto}
+.ep-paste-icon-btn span{white-space:nowrap}
+.ep-paste-icon-btn:active{transform:scale(.94)}
+.ep-paste-icon-btn:disabled{opacity:.55;cursor:wait}
+.ep-paste-hint{flex:1;min-width:0;margin:0;color:var(--muted-fg);font-size:.72rem;line-height:1.45}
+.ep-paste-hint:empty{display:none}
 /* الأسماء الطويلة تبقى كاملة في القيمة ولا تكسر عرض الحقل */
 .entry-page #f-note{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+
+/* v209: إصلاح عرض ملخص الرصيد والتنبيهات داخل صفحة إضافة العملية دون تغيير الهوية البصرية */
+.entry-page .ep-after{height:auto;min-height:1.25rem;max-height:none;overflow:visible;line-height:1.55;overflow-wrap:anywhere}
+.entry-page .ep-scroll{padding-bottom:.75rem}
+.entry-page .ep-savebar{z-index:2}
+.entry-page .ep-paste-hint{overflow-wrap:anywhere}
+@media(max-height:680px){.entry-page .ep-top{margin-bottom:.45rem}.entry-page .ep-amount{margin-top:.4rem}.entry-page .ep-sec{margin-top:.55rem}.entry-page .ep-savebar{padding-top:.4rem}}

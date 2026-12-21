@@ -20,6 +20,7 @@ const ICON_PATHS = {
   "x": '<path d="M6 6l12 12M18 6 6 18"/>',
   "download": '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 21h16"/>',
   "upload": '<path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M4 21h16"/>',
+  "clipboard-paste": '<rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h2a2 2 0 0 1 2 2v14H4V7a2 2 0 0 1 2-2h2"/><path d="M12 11v7m-3-3 3 3 3-3"/>',
   "file-text": '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 13h6M9 17h6"/>',
   "pencil": '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
@@ -850,7 +851,7 @@ function bindHome() {
 function moreRow(href, iconName, title, description, cls = "") {
   return `<a class="more-row ${cls}" href="#${href}"><span class="more-icon">${icon(iconName)}</span><span class="more-copy"><b>${title}</b><small>${description}</small></span><span class="more-arrow">${icon("chevron-left")}</span></a>`;
 }
-const APP_VERSION = 206;
+const APP_VERSION = 212;
 const LAST_BACKUP_KEY = "masroofi-last-backup";
 function downloadFile(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -1399,7 +1400,7 @@ async function openEntry(entry, month) {
     <section class="ep-amount ${st.kind}">
       <div class="ep-amount-row"><input id="f-amount" class="num" inputmode="decimal" autocomplete="off" dir="ltr" placeholder="0" aria-label="المبلغ" value="${esc(st.amount)}"><span>${CURRENCY}</span></div>
       ${entry ? "" : `<div class="ep-quick">${[5, 10, 20, 50, 100].map((n) => `<button type="button" data-quick="${n}">+${n}</button>`).join("")}${st.amount ? `<button type="button" data-quick="clear" aria-label="مسح المبلغ">مسح</button>` : ""}</div>
-      <section class="ep-paste-card"><div class="ep-paste-head"><span>${icon("clipboard-paste")} لصق رسالة البنك</span></div><textarea id="f-bank-message" rows="2" placeholder="الصق رسالة البنك هنا…"></textarea><div class="ep-paste-actions"><button type="button" class="btn secondary" id="f-parse-bank">استخراج البيانات</button><p class="ep-paste-hint" id="f-bank-status" aria-live="polite"></p></div></section>`}
+      <div class="ep-paste-tools"><button type="button" class="ep-paste-icon-btn" id="f-paste-bank" aria-label="لصق رسالة البنك" title="لصق رسالة البنك">${icon("clipboard-paste")}<span>لصق رسالة البنك</span></button><span class="ep-paste-hint" id="f-bank-status" aria-live="polite"></span></div>`}
       <p class="ep-after" id="ep-after">${afterAll()}</p>
     </section>
     ${st.kind === "transfer"
@@ -1454,8 +1455,37 @@ async function openEntry(entry, month) {
   const pickDate = () => openCalendar({ value: st.date, max: today, onPick: (d) => { st.date = d; draw(); } });
   const draw = (focus) => {
     form.innerHTML = body();
-    const parseBtn = $("#f-parse-bank", form);
-    if (parseBtn) parseBtn.onclick = () => { const raw = $("#f-bank-message", form).value; if (!parseBankMessage(raw)) { $("#f-bank-status", form).textContent = "لم أتعرف على مبلغ العملية. تأكد من لصق نص الرسالة كاملاً."; return; } draw(); const box = $("#f-bank-message", form); if (box) box.value = raw; const status = $("#f-bank-status", form); if (status) status.textContent = "تم استخراج المبلغ والتاريخ والوقت واسم المتجر. راجع البيانات قبل الحفظ."; };
+    const pasteBtn = $("#f-paste-bank", form);
+    if (pasteBtn) pasteBtn.onclick = async () => {
+      const status = $("#f-bank-status", form);
+      if (!navigator.clipboard || typeof navigator.clipboard.readText !== "function") {
+        if (status) status.textContent = "ميزة اللصق المباشر غير متاحة في هذا المتصفح. افتح التطبيق عبر اتصال آمن ثم أعد المحاولة.";
+        return;
+      }
+      pasteBtn.disabled = true;
+      if (status) status.textContent = "جارٍ لصق الرسالة وتحليلها…";
+      try {
+        const raw = await navigator.clipboard.readText();
+        if (!raw.trim()) {
+          if (status) status.textContent = "الحافظة فارغة. انسخ رسالة البنك أولاً ثم اضغط هنا.";
+          return;
+        }
+        sync();
+        if (!parseBankMessage(raw)) {
+          if (status) status.textContent = "لم أتعرف على مبلغ العملية في الرسالة. تأكد من نسخ رسالة البنك كاملة.";
+          return;
+        }
+        st.error = null;
+        draw();
+        const result = $("#f-bank-status", form);
+        if (result) result.textContent = "تم تحليل الرسالة. راجع المبلغ واسم المتجر والتاريخ والوقت قبل الحفظ.";
+      } catch (error) {
+        if (status) status.textContent = "تعذّر الوصول إلى الحافظة. اسمح باللصق من المتصفح ثم أعد المحاولة.";
+      } finally {
+        const currentButton = $("#f-paste-bank", form);
+        if (currentButton) currentButton.disabled = false;
+      }
+    };
     form.querySelectorAll("[data-quick]").forEach((b) => (b.onclick = () => { sync(); st.amount = b.dataset.quick === "clear" ? "" : String(round2((Number(normalizeDigits(st.amount)) || 0) + Number(b.dataset.quick))); draw(true); }));
     form.querySelectorAll("[data-pick]").forEach((b) => (b.onclick = () => { sync(); const p = picks[+b.dataset.pick]; st.category = p.category_id; st.note = p.note || ""; st.amount = String(p.amount); draw(); }));
     form.querySelectorAll("[data-kind]").forEach((b) => (b.onclick = () => { sync(); st.kind = b.dataset.kind; if (st.kind !== "transfer") st.category = startCat(st.kind); st.error = null; draw(); }));
