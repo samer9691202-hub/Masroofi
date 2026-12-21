@@ -2566,3 +2566,15 @@ button.soft-btn{cursor:pointer}
 .account-detail-overlay .account-detail-close-icon:active,.account-detail-overlay .account-more-button:active{transform:scale(.95)}
 .account-detail-overlay .account-detail-head-actions{margin-inline-start:auto}
 @media(max-width:370px){.account-detail-overlay .account-detail-top{padding-inline:0;gap:.42rem}.account-detail-overlay .account-detail-close-icon,.account-detail-overlay .account-more-button{width:2.4rem;height:2.4rem;min-width:2.4rem;min-height:2.4rem}}
+
+/* استيراد رسالة البنك — مساحة مختصرة وهادئة */
+.ep-paste-card{margin:.8rem 0 .15rem;padding:.7rem .8rem;border:1px solid var(--border);border-radius:13px;background:var(--card)}
+.ep-paste-head{display:flex;align-items:center;margin-bottom:.5rem;font-weight:650;font-size:.9rem}
+.ep-paste-head span{display:flex;align-items:center;gap:.45rem}
+.ep-paste-head svg{width:1rem;height:1rem;color:var(--muted-fg)}
+.ep-paste-card textarea{display:block;width:100%;box-sizing:border-box;min-height:3.5rem;padding:.6rem .7rem;border:1px solid var(--input);border-radius:9px;background:var(--background);color:var(--foreground);font:inherit;font-size:.88rem;resize:vertical;direction:auto}
+.ep-paste-actions{display:flex;align-items:center;gap:.6rem;margin-top:.5rem;flex-wrap:wrap}
+.ep-paste-card .btn{min-height:2.25rem;margin:0;padding:.45rem .8rem;font-size:.82rem}
+.ep-paste-hint{flex:1;min-width:8rem;margin:0;color:var(--muted-fg);font-size:.75rem}
+/* الأسماء الطويلة تبقى كاملة في القيمة ولا تكسر عرض الحقل */
+.entry-page #f-note{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
