@@ -2692,3 +2692,8 @@ body { position:fixed; inset:0; }
 .entry-page .ep-after b{color:var(--foreground);font-weight:900;}
 @media(max-width:360px){.entry-page .ep-quick{grid-template-columns:repeat(3,minmax(0,1fr));}.entry-page .ep-amount-heading small{max-width:55%;text-align:end;}}
 .dark .entry-page .ep-amount{box-shadow:0 10px 26px rgba(0,0,0,.14);}
+
+/* بطاقة الوقت في صفحة الإضافة: حقل بعرض البطاقة نفسه، والنص في المنتصف بترتيب LTR */
+.entry-page #f-time{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box;margin:0;-webkit-appearance:none;appearance:none;direction:ltr;text-align:center;font-variant-numeric:tabular-nums}
+.entry-page #f-time::-webkit-date-and-time-value{text-align:center;margin:0 auto}
+.entry-page #f-time::-webkit-datetime-edit{padding:0}
