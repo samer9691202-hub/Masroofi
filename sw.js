@@ -1,4 +1,4 @@
-const CACHE_NAME = "masroofi-shell-v213";
+const CACHE_NAME = "masroofi-shell-v217";
 const APP_SHELL = [
   "./", "./index.html", "./styles.css", "./app.js", "./manifest.webmanifest",
   "./assets/icon-192.png", "./assets/icon-512.png", "./assets/icon-maskable-512.png", "./assets/favicon.svg", "./assets/apple-touch-icon.png"

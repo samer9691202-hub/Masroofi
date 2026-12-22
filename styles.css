@@ -811,8 +811,8 @@ button,input,select,textarea{font-family:inherit}
 .cur-flag svg.i{width:1.3rem;height:1.3rem}
 
 /* ===== صفحة إضافة/تعديل العملية (Masroofi_60) ===== */
-.entry-page{position:fixed;inset:0;z-index:55;overflow-y:auto;background:var(--background);color:var(--foreground);padding:calc(env(safe-area-inset-top,0px) + 1rem) 1.1rem 0;animation:epIn .22s ease-out}
-@keyframes epIn{from{opacity:0;transform:translateY(14px)}}
+.entry-page{position:fixed;inset:0;z-index:55;overflow-y:auto;background:var(--background);color:var(--foreground);padding:calc(env(safe-area-inset-top,0px) + 1rem) 1.1rem 0;animation:epIn .16s ease-out}
+@keyframes epIn{from{opacity:0}to{opacity:1}}
 .ep-wrap{max-width:28rem;margin:0 auto}
 .ep-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem}
 .ep-top h2{font-size:1.375rem;font-weight:700}
