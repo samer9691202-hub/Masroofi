@@ -423,9 +423,9 @@ async function render() {
     app.innerHTML = `<div class="shell"><header class="topbar"></header><main id="view"><div class="loading">جارٍ التحميل…</div></main><nav class="tabs" aria-label="التنقل"><ul id="tabs"></ul></nav></div>`;
   }
   const tabs = [["/app", "الرئيسية", "home"], ["/history", "العمليات", "list"], ["/reports", "التحليل", "chart-no-axes-combined"], ["/more", "المزيد", "ellipsis"]];
-  $(".shell").classList.toggle("is-home", !r.path.startsWith("/more") && (r.path === "/app" || !["/accounts", "/reports", "/budget", "/more-budget", "/more-categories", "/history", "/more", "/settings"].includes(r.path)));
+  $(".shell").classList.toggle("is-home", !r.path.startsWith("/more") && (r.path === "/app" || !["/accounts", "/reports", "/budget", "/more-budget", "/more-categories", "/history", "/more", "/settings", "/entry"].includes(r.path)));
   $(".shell").classList.toggle("is-operations", r.path === "/history");
-  $(".shell").classList.toggle("no-topbar", (["/reports", "/more"].includes(r.path) || r.path.startsWith("/more-")));
+  $(".shell").classList.toggle("no-topbar", (["/reports", "/more", "/entry"].includes(r.path) || r.path.startsWith("/more-")));
   setTopbar(r.path);
   $("#tabs").innerHTML = tabs.map(([to, l, i]) => `<li><a href="#${to}" ${r.path === to || (to === "/more" && r.path.startsWith("/more-")) ? 'aria-current="page"' : ""}><span>${icon(i)}</span>${l}</a></li>`).join("");
   if (r.path === "/customize") { location.replace("#/more-prefs"); return; }
@@ -433,6 +433,7 @@ async function render() {
   try {
     await dataSetup();
     await applyFixedIncome();
+    if (r.path === "/entry") { await renderEntry(token); if (token === renderToken) scrollToTopIfNewPage(r.path); return; }
     const html = r.path.startsWith("/more-") ? await viewMoreSub(r.path) : r.path === "/accounts" ? await viewAccounts() : r.path === "/reports" ? await viewReports(r.month) : r.path === "/budget" ? await viewBudget("all", r.month) : r.path === "/more-budget" ? await viewBudget("limits") : r.path === "/more-categories" ? await viewBudget("categories") : r.path === "/history" ? await viewOperations() : r.path === "/more" ? viewMore() : r.path === "/settings" ? viewSettings() : await viewHome();
     if (token !== renderToken) return;
     view.innerHTML = html;
@@ -852,7 +853,7 @@ function bindHome() {
 function moreRow(href, iconName, title, description, cls = "") {
   return `<a class="more-row ${cls}" href="#${href}"><span class="more-icon">${icon(iconName)}</span><span class="more-copy"><b>${title}</b><small>${description}</small></span><span class="more-arrow">${icon("chevron-left")}</span></a>`;
 }
-const APP_VERSION = 216;
+const APP_VERSION = 217;
 const LAST_BACKUP_KEY = "masroofi-last-backup";
 function downloadFile(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -1352,9 +1353,29 @@ const REMOVED = { expense: "تم حذف المصروف", income: "تم حذف ا
 const SAVE_LABELS = { expense: "حفظ المصروف", income: "حفظ الدخل", transfer: "حفظ التحويل" };
 const DELETE_Q = { expense: "حذف هذا المصروف؟", income: "حذف هذا الدخل؟", transfer: "حذف هذا التحويل؟" };
 
-let entryPageClose = null;
-async function openEntry(entry, month) {
+// صفحة إضافة/تعديل العملية صفحة من صفحات التطبيق (المسار #/entry) تُعرض داخل #view وبشريطها العلوي نفسه.
+let entryReturnHash = "#/app";
+function openEntry(entry, month) {
+  closeSheet();
+  if (!location.hash.startsWith("#/entry")) entryReturnHash = location.hash || "#/app";
+  const q = new URLSearchParams();
+  if (entry) q.set("id", entry.id);
+  q.set("month", month || currentMonth());
+  location.hash = "#/entry?" + q.toString();
+}
+function leaveEntry() {
+  const target = entryReturnHash || "#/app";
+  if (location.hash === target) render(); else location.hash = target;
+}
+async function renderEntry(token) {
+  const params = new URLSearchParams(location.hash.split("?")[1] || "");
+  const entryId = params.get("id");
+  const monthParam = params.get("month");
+  const month = monthParam && /^\d{4}-(0[1-9]|1[0-2])$/.test(monthParam) ? monthParam : currentMonth();
   const [cats, accounts, recent] = await Promise.all([dataCategories(), dataAccounts(), dataRecent()]);
+  const entry = entryId ? (await dataMonth(month)).find((t) => t.id === entryId) : null;
+  if (token !== renderToken) return;
+  if (entryId && !entry) { toast("تعذّر فتح العملية"); leaveEntry(); return; }
   const isCur = month === currentMonth();
   const offeredAccounts = accounts.filter((a) => !a.archived || a.id === (entry && entry.account_id) || a.id === (entry && entry.to_account_id));
   const catsOf = (k) => cats.filter((c) => c.kind === k && (!c.hidden || c.id === (entry && entry.category_id)));
@@ -1418,23 +1439,11 @@ async function openEntry(entry, month) {
     <div class="ep-savebar"><button type="submit" class="btn primary" ${st.busy ? "disabled" : ""}>${st.busy ? "جارٍ الحفظ…" : entry ? "حفظ التعديل" : "حفظ " + kindWord[st.kind]}</button></div>`;
   const title = entry ? (entry.kind === "income" ? "تعديل الدخل" : entry.kind === "transfer" ? "تعديل التحويل" : "تعديل المصروف") : "أضف عملية";
 
-  // صفحة كاملة بدل النافذة المنبثقة
-  closeSheet(); if (entryPageClose) entryPageClose();
-  const page = document.createElement("div");
-  page.className = "entry-page"; page.setAttribute("role", "dialog"); page.setAttribute("aria-modal", "true");
-  page.innerHTML = `<div class="ep-wrap"><div class="ep-top"><h2>${title}</h2><div class="ep-actions">${entry ? `<button type="button" class="close-btn ep-trash" id="f-del" aria-label="حذف العملية">${icon("trash")}</button>` : ""}<button type="button" class="close-btn" id="ep-close" aria-label="إغلاق">${icon("x")}</button></div></div><form id="entry-form" class="ep-form" novalidate></form></div>`;
-  document.body.appendChild(page); document.body.style.overflow = "hidden";
-  history.pushState({ entryPage: true }, "");
-  let closed = false;
-  const onPop = () => finish(true);
-  const finish = (fromPop) => {
-    if (closed) return; closed = true;
-    window.removeEventListener("popstate", onPop); page.remove(); document.body.style.overflow = "";
-    if (entryPageClose === finish) entryPageClose = null;
-    if (!fromPop && history.state && history.state.entryPage) history.back();
-  };
-  window.addEventListener("popstate", onPop); entryPageClose = finish;
-  $("#ep-close", page).onclick = () => finish(false);
+  // الصفحة تُرسم داخل #view، مثل بقية الصفحات، بالعنوان وزر الإغلاق نفسيهما
+  const page = $("#view");
+  page.innerHTML = `<div class="entry-page"><div class="pg-bar"><h1 class="tb-title">${title}</h1><div class="ep-actions">${entry ? `<button type="button" class="close-btn ep-trash" id="f-del" aria-label="حذف العملية">${icon("trash")}</button>` : ""}<button type="button" class="close-btn" id="ep-close" aria-label="إغلاق">${icon("x")}</button></div></div><form id="entry-form" class="ep-form" novalidate></form></div>`;
+  const finish = () => leaveEntry();
+  $("#ep-close", page).onclick = finish;
 
   const form = $("#entry-form", page);
   const sync = () => { st.amount = $("#f-amount", form)?.value ?? st.amount; st.note = $("#f-note", form)?.value ?? st.note; st.date = $("#f-date", form)?.value || st.date; st.time = $("#f-time", form)?.value || st.time; };
@@ -1545,12 +1554,13 @@ async function openEntry(entry, month) {
       if (entry) await rest(`transactions?id=eq.${encodeURIComponent(entry.id)}`, { method: "PATCH", body: row, headers: { Prefer: "return=minimal" } });
       else await rest("transactions", { method: "POST", body: row, headers: { Prefer: "return=minimal" } });
     } catch (e) { st.busy = false; st.error = "تعذّر الحفظ. حاول مرة أخرى."; return draw(); }
-    refreshMoney(); toast(entry ? "تم حفظ التعديل" : ADDED[input.kind]); finish(false); await render();
+    refreshMoney(); toast(entry ? "تم حفظ التعديل" : ADDED[input.kind]); finish();
     if (input.kind === "expense") {
       try { const [txs, limits] = await Promise.all([dataMonth(monthOf(input.occurred_on)), dataBudgets()]); for (const al of budgetAlerts(txs, limits).filter((x) => x.key === OVERALL_BUDGET || x.key === input.category_id)) toast(budgetAlertText(al, catName), al.level === "over" ? "bad" : "warn"); } catch {}
     }
   });
-  draw(true);
+  // لا تفتح لوحة المفاتيح تلقائياً عند فتح صفحة إضافة العملية؛ اترك التركيز للمستخدم.
+  draw();
 }
 
 function confirmDelete(entry, form, st, draw) {
@@ -1563,7 +1573,7 @@ function confirmDelete(entry, form, st, draw) {
     wrap.remove();
     try { await rest(`transactions?id=eq.${encodeURIComponent(entry.id)}`, { method: "DELETE", headers: { Prefer: "return=minimal" } }); }
     catch { st.error = "تعذّر الحذف. حاول مرة أخرى."; return draw(); }
-    refreshMoney(); toast(REMOVED[entry.kind]); closeSheet(); if (entryPageClose) entryPageClose(); render();
+    refreshMoney(); toast(REMOVED[entry.kind]); closeSheet(); leaveEntry();
   };
 }
 
