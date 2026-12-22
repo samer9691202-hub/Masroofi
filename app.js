@@ -181,7 +181,8 @@ function parseAmount(v) {
 }
 function toTxRow(i) {
   return { kind: i.kind, amount: i.amount, account_id: i.account_id, to_account_id: i.kind === "transfer" ? i.to_account_id : null,
-    category_id: i.kind === "transfer" ? null : i.category_id, note: i.note, occurred_on: i.occurred_on };
+    category_id: i.kind === "transfer" ? null : i.category_id, note: i.note, occurred_on: i.occurred_on,
+    ...(i.created_at ? { created_at: i.created_at } : {}) };
 }
 
 /* ===================== التخزين المحلي (بدون إنترنت) ===================== */
@@ -851,7 +852,7 @@ function bindHome() {
 function moreRow(href, iconName, title, description, cls = "") {
   return `<a class="more-row ${cls}" href="#${href}"><span class="more-icon">${icon(iconName)}</span><span class="more-copy"><b>${title}</b><small>${description}</small></span><span class="more-arrow">${icon("chevron-left")}</span></a>`;
 }
-const APP_VERSION = 213;
+const APP_VERSION = 216;
 const LAST_BACKUP_KEY = "masroofi-last-backup";
 function downloadFile(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -1057,7 +1058,7 @@ async function viewAccounts() {
         <span class="acc-row-amount" dir="ltr">+${formatAmount(r.amount)}</span></div></li>`).join("");
   return `<div class="acc-page">
     <section class="acc-section" aria-label="المحفظة">
-      <div class="acc-section-head"><h2>المحفظة</h2><button type="button" class="acc-add-btn" id="acc-add">${icon("plus")} إضافة حساب</button></div>
+      <div class="acc-section-head"><h2><span class="acc-section-title-icon" aria-hidden="true">${icon("wallet")}</span>المحفظة</h2><button type="button" class="acc-add-btn" id="acc-add">${icon("plus")} إضافة حساب</button></div>
       <div class="pocket-wallet acc-wallet">
         ${scene(active, "active")}
         ${scene(archived, "archived")}
@@ -1367,7 +1368,8 @@ async function openEntry(entry, month) {
   const st = {
     kind: entry ? entry.kind : "expense", amount: entry ? String(entry.amount) : "", category: entry ? entry.category_id || "" : startCat("expense"),
     account: entry ? entry.account_id : defaultChoice(recent[0] && recent[0].account_id, offeredAccounts), toAccount: entry ? entry.to_account_id || "" : "",
-    note: entry ? entry.note : "", date: entry ? entry.date : isCur ? today : monthRange(month).start, time: "12:00",
+    note: entry ? entry.note : "", date: entry ? entry.date : isCur ? today : monthRange(month).start,
+    time: entry && entry.created_at && !Number.isNaN(new Date(entry.created_at).getTime()) ? `${pad(new Date(entry.created_at).getHours())}:${pad(new Date(entry.created_at).getMinutes())}` : "12:00",
     customDate: !!entry && entry.date !== today && entry.date !== yesterday, outsideLimit: !!(entry && entry.outside_limit), error: null, busy: false,
   };
   const kinds = offeredAccounts.length >= 2 ? ["expense", "income", "transfer"] : ["expense", "income"];
@@ -1398,6 +1400,7 @@ async function openEntry(entry, month) {
   const body = () => `
     <div class="ep-scroll"><div class="ep-kinds" role="group" aria-label="نوع العملية" style="grid-template-columns:repeat(${kinds.length},1fr)">${kinds.map((k) => `<button type="button" data-kind="${k}" aria-pressed="${st.kind === k}">${kindLabel[k]}</button>`).join("")}</div>
     <section class="ep-amount ${st.kind}">
+      <div class="ep-amount-heading"><span>قيمة العملية</span><small>أدخل المبلغ أو اختر مبلغاً سريعاً</small></div>
       <div class="ep-amount-row"><input id="f-amount" class="num" inputmode="decimal" autocomplete="off" dir="ltr" placeholder="0" aria-label="المبلغ" value="${esc(st.amount)}"><span>${CURRENCY}</span></div>
       ${entry ? "" : `<div class="ep-quick">${[5, 10, 20, 50, 100].map((n) => `<button type="button" data-quick="${n}">+${n}</button>`).join("")}${st.amount ? `<button type="button" data-quick="clear" aria-label="مسح المبلغ">مسح</button>` : ""}</div>
       <div class="ep-paste-tools"><button type="button" class="ep-paste-icon-btn" id="f-paste-bank" aria-label="لصق رسالة البنك" title="لصق رسالة البنك">${icon("clipboard-paste")}<span>لصق رسالة البنك</span></button><span class="ep-paste-hint" id="f-bank-status" aria-live="polite"></span></div>`}
@@ -1408,7 +1411,7 @@ async function openEntry(entry, month) {
       : `<fieldset class="ep-sec ${st.error && st.error.startsWith("اختر الفئة") ? "missing" : ""}" id="ep-catwrap"><legend>الفئة</legend><div class="ep-cats">${catsOf(st.kind).map((c) => `<button type="button" class="ep-cat" data-cat="${esc(c.id)}" aria-pressed="${st.category === c.id}"><span>${iconFor(c.icon)}</span>${esc(c.name)}</button>`).join("")}</div></fieldset>`}
     <div class="ep-card"><div class="ep-sec"><label class="ep-label" for="f-note">${st.kind === "expense" ? "اسم المتجر" : "ملاحظة"}</label><input id="f-note" class="ep-input" type="text" maxlength="200" placeholder="اختياري" value="${esc(st.note)}">${st.kind === "expense" && storeNames.length ? `<div class="ep-chips ep-stores">${storeNames.map((n, i) => `<button type="button" class="ep-chip" data-store="${i}" aria-pressed="${st.note.trim() === n}">${esc(n)}</button>`).join("")}</div>` : ""}</div>
     ${st.kind !== "transfer" && offeredAccounts.length > 1 ? accPicker(st.kind === "expense" ? "من حساب" : "إلى حساب", offeredAccounts, st.account, "data-from") : ""}
-    <div class="ep-sec"><span class="ep-label">التاريخ</span><div class="ep-chips"><button type="button" class="ep-chip" data-date="today" aria-pressed="${st.date === today}">اليوم</button><button type="button" class="ep-chip" data-date="yesterday" aria-pressed="${st.date === yesterday}">أمس</button><button type="button" class="ep-chip" data-date="custom" aria-pressed="${st.customDate}">${st.customDate ? esc(st.date) : "يوم آخر"}</button></div>${st.customDate ? `<button type="button" class="ep-input ep-datebtn" id="f-date-btn">${icon("calendar")}<span>${esc(new Intl.DateTimeFormat("ar", { weekday: "long", day: "numeric", month: "long" }).format(parseDate(st.date)))}</span></button>` : ""}<input id="f-date" type="hidden" value="${esc(st.date)}"><label class="ep-label" for="f-time" style="margin-top:.7rem">الوقت</label><input id="f-time" class="ep-input" type="time" value="${esc(st.time || "12:00")}"></div></div>
+    <div class="ep-sec"><span class="ep-label">التاريخ</span><div class="ep-chips"><button type="button" class="ep-chip" data-date="today" aria-pressed="${st.date === today}">اليوم</button><button type="button" class="ep-chip" data-date="yesterday" aria-pressed="${st.date === yesterday}">أمس</button><button type="button" class="ep-chip" data-date="custom" aria-pressed="${st.customDate}">${st.customDate ? esc(st.date) : "يوم آخر"}</button></div>${st.customDate ? `<button type="button" class="ep-input ep-datebtn" id="f-date-btn">${icon("calendar")}<span>${esc(new Intl.DateTimeFormat("ar", { weekday: "long", day: "numeric", month: "long" }).format(parseDate(st.date)))}</span></button>` : ""}<input id="f-date" type="hidden" value="${esc(st.date)}"><label class="ep-label" for="f-time" style="margin-top:.7rem">الوقت</label><input id="f-time" class="ep-input" type="time" value="${esc(st.time || "12:00")}"><small id="f-time-12" class="ep-paste-hint" aria-live="polite">${esc(formatBankTime12(st.time || "12:00"))}</small></div></div>
     ${st.kind === "expense" ? `<label class="ep-switch"><span><b>خارج الحدّ</b><small>${st.outsideLimit ? "لا يُحسب على حدّ اليوم، لكنه ينقص من الباقي من دخلك." : "يُحسب على حدّ اليوم."}</small></span><input type="checkbox" data-outside ${st.outsideLimit ? "checked" : ""}></label>` : ""}
     </div>
     ${st.error ? `<p class="err ep-err" role="alert">${esc(st.error)}</p>` : ""}
@@ -1435,11 +1438,26 @@ async function openEntry(entry, month) {
 
   const form = $("#entry-form", page);
   const sync = () => { st.amount = $("#f-amount", form)?.value ?? st.amount; st.note = $("#f-note", form)?.value ?? st.note; st.date = $("#f-date", form)?.value || st.date; st.time = $("#f-time", form)?.value || st.time; };
+  const formatBankTime12 = (value) => {
+    const match = String(value || "").match(/^(\d{1,2}):(\d{2})$/);
+    if (!match) return "";
+    const hour = Number(match[1]);
+    if (hour > 23 || Number(match[2]) > 59) return "";
+    const period = hour < 12 ? "صباحاً" : "مساءً";
+    return `${hour % 12 || 12}:${match[2]} ${period}`;
+  };
   const parseBankMessage = (raw) => {
     const text = String(raw || "").replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/،/g, ",");
     const amountMatch = text.match(/(?:Debit|Credit|خصم|إيداع|مبلغ)\s*:?\s*(?:QAR\s*)?([+-]?\d+(?:\.\d{1,2})?)/i) || text.match(/QAR\s*([+-]?\d+(?:\.\d{1,2})?)/i);
-    const timeMatch = text.match(/Time\s*:\s*(\d{1,2}):(\d{2})/i);
-    const dateMatch = text.match(/Time\s*:\s*\d{1,2}:\d{2}\s*,?\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/i);
+    // Bank SMS formats vary: "Time: 21/12/2026, 19:21" or "Time: 19:21, 21/12/2026".
+    // Capture the 24-hour clock independently of the date order, then show it in 12-hour Arabic format.
+    const bankStamp = text.match(/Time\s*:\s*(?:(\d{1,2})\/(\d{1,2})\/(\d{4})\s*,?\s*(\d{1,2}):(\d{2})|(\d{1,2}):(\d{2})\s*,?\s*(\d{1,2})\/(\d{1,2})\/(\d{4}))/i);
+    const timeMatch = bankStamp
+      ? (bankStamp[4] ? [bankStamp[0], bankStamp[4], bankStamp[5]] : [bankStamp[0], bankStamp[6], bankStamp[7]])
+      : text.match(/Time\s*:\s*(\d{1,2}):(\d{2})/i);
+    const dateMatch = bankStamp
+      ? (bankStamp[1] ? [bankStamp[0], bankStamp[1], bankStamp[2], bankStamp[3]] : [bankStamp[0], bankStamp[7], bankStamp[8], bankStamp[9]])
+      : text.match(/Time\s*:\s*\d{1,2}:\d{2}\s*,?\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/i);
     const merchantMatch = text.match(/(?:at|لدى)\s+([^,\n]+)/i);
     if (amountMatch) { st.amount = String(Math.abs(Number(amountMatch[1]))); st.kind = /Credit|إيداع/i.test(text) ? "income" : "expense"; st.category = startCat(st.kind); }
     if (timeMatch) st.time = `${String(timeMatch[1]).padStart(2,"0")}:${timeMatch[2]}`;
@@ -1490,6 +1508,11 @@ async function openEntry(entry, month) {
     form.querySelectorAll("[data-pick]").forEach((b) => (b.onclick = () => { sync(); const p = picks[+b.dataset.pick]; st.category = p.category_id; st.note = p.note || ""; st.amount = String(p.amount); draw(); }));
     form.querySelectorAll("[data-kind]").forEach((b) => (b.onclick = () => { sync(); st.kind = b.dataset.kind; if (st.kind !== "transfer") st.category = startCat(st.kind); st.error = null; draw(); }));
     form.querySelectorAll("[data-store]").forEach((b) => (b.onclick = () => { sync(); st.note = storeNames[+b.dataset.store]; draw(); }));
+    const timeInput = $("#f-time", form);
+    if (timeInput) timeInput.addEventListener("input", () => {
+      const label = $("#f-time-12", form);
+      if (label) label.textContent = formatBankTime12(timeInput.value);
+    });
     const liveAfter = () => { sync(); const el = $("#ep-after", form); if (el) el.innerHTML = afterAll(); };
     const fa = $("#f-amount", form); if (fa) fa.addEventListener("input", liveAfter);
     form.querySelectorAll("[data-cat]").forEach((b) => (b.onclick = () => { sync(); st.category = b.dataset.cat; if (st.error && st.error.startsWith("اختر الفئة")) st.error = null; draw(); }));
@@ -1508,7 +1531,9 @@ async function openEntry(entry, month) {
     if (!st.account) { st.error = "اختر الحساب"; return draw(); }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(st.date)) { st.error = "اختر التاريخ"; return draw(); }
     if (st.note.trim().length > 200) { st.error = "اسم المتجر طويل جداً"; return draw(); }
-    const input = { kind: st.kind, amount: a.value, account_id: st.account, note: st.note.trim(), occurred_on: st.date };
+    const localTransactionDate = new Date(`${st.date}T${st.time || "12:00"}:00`);
+    const input = { kind: st.kind, amount: a.value, account_id: st.account, note: st.note.trim(), occurred_on: st.date,
+      created_at: Number.isNaN(localTransactionDate.getTime()) ? nowIso() : localTransactionDate.toISOString() };
     if (st.kind === "transfer") {
       if (!st.toAccount) { st.error = "اختر الحساب المستلم"; return draw(); }
       if (st.toAccount === st.account) { st.error = "اختر حسابين مختلفين للتحويل"; return draw(); }
