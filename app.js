@@ -403,7 +403,7 @@ function setTopbar() {
 // شريط اسم الصفحة وأيقونة الإغلاق: جزء من الصفحة نفسها ويثبت أعلى الشاشة عند التمرير
 function mountPageBar(view, path) {
   view.insertAdjacentHTML("afterbegin", `<div class="pg-bar"><h1 class="tb-title">${PAGE_TITLES[path]}</h1><button type="button" class="close-btn" id="app-close" aria-label="إغلاق">${icon("x")}</button></div>`);
-  $("#app-close", view).onclick = () => go(["/more-backup", "/more-restore", "/more-csv", "/more-reset"].includes(path) ? "/more-data" : path.startsWith("/more-") ? "/more" : "/app");
+  $("#app-close", view).onclick = () => go(["/more-backup", "/more-restore", "/more-csv", "/more-reset"].includes(path) ? "/more-data" : path.startsWith("/more-") ? "/more" : ["/statement", "/report-center"].includes(path) ? openedFrom[path] || "/app" : "/app");
 }
 let renderToken = 0;
 let lastRenderPath = null;
@@ -855,7 +855,7 @@ function bindHome() {
 function moreRow(href, iconName, title, description, cls = "") {
   return `<a class="more-row ${cls}" href="#${href}"><span class="more-icon">${icon(iconName)}</span><span class="more-copy"><b>${title}</b><small>${description}</small></span><span class="more-arrow">${icon("chevron-left")}</span></a>`;
 }
-const APP_VERSION = 235;
+const APP_VERSION = 240;
 const LAST_BACKUP_KEY = "masroofi-last-backup";
 function downloadFile(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -958,6 +958,10 @@ function viewMore() {
       ${moreRow("/more-accounts", "credit-card", "الحسابات", "الأرصدة والتحويلات بين الحسابات")}
       ${moreRow("/more-budget", "wallet", "الميزانية", "إدارة الميزانية ومتابعة حدود الصرف")}
       ${moreRow("/more-categories", "tag", "الفئات", "عرض الفئات وإضافتها وإدارتها")}
+    </div></section>
+    <section class="more-group"><h2>التقارير المالية</h2><div class="more-list">
+      ${moreRow("/statement", "landmark", "كشف الحساب", "حركات حساباتك وأرصدتها")}
+      ${moreRow("/report-center", "chart-no-axes-combined", "التقارير", "تقرير شامل أو أقسام محددة بصيغة PDF")}
     </div></section>
     <section class="more-group"><h2>المظهر والتفضيلات</h2><div class="more-list">
       ${moreRow("/more-theme", themeMode() === "dark" ? "moon" : "sun", "المظهر", THEME_LABELS[themeMode()])}
@@ -1234,7 +1238,7 @@ async function viewReports(monthParam) {
   const transferCount = allMonthTxs.filter((t) => t.kind === "transfer").length;
   const stats = [["المتوسط اليومي", dailyAverage(spent, month)], ["أكبر مصروف", largest], ["الدخل", income], [balance < 0 ? "صرفت فوق دخلك" : "المتبقي من الدخل", Math.abs(balance)], ["عدد العمليات", monthOperations], ["التحويلات", transferCount]];
   let h = monthBar(month, "/reports");
-  h += `<button type="button" class="reports-entry-card" id="open-report-center"><span class="reports-entry-icon">${icon("file-chart-column")}</span><span class="reports-entry-copy"><b>التقارير</b><small>تقرير شامل، وتقارير الدخل والمصروفات والأداء والحسابات والتحويلات</small></span><span class="reports-entry-arrow">${icon("chevron-left")}</span></button>`;
+  h += `<button type="button" class="reports-entry-card" id="open-report-center"><span class="reports-entry-icon">${icon("chart-no-axes-combined")}</span><span class="reports-entry-copy"><b>التقارير</b><small>تقرير شامل، وتقارير الدخل والمصروفات والأداء والحسابات والتحويلات</small></span><span class="reports-entry-arrow">${icon("chevron-left")}</span></button>`;
   h += `<section class="hero" aria-label="ملخص الشهر"><p class="lbl">صرفت في ${month === currentMonth() ? "هذا الشهر" : monthLabel(month)}</p><p class="big"><b class="num" dir="ltr">${formatAmount(spent)}</b><span>${CURRENCY}</span></p><p class="sub">${change === null ? "لا توجد مصاريف في الشهر السابق للمقارنة." : change === 0 ? "مثل الشهر السابق تماماً." : `${change > 0 ? "↗ أكثر من" : "↘ أقل من"} الشهر السابق بنسبة <span dir="ltr">${Math.abs(change)}%</span>`}</p></section>`;
   h += `<section style="margin-top:1rem" aria-label="أرقام الشهر"><dl class="stat-grid" style="margin-top:0">${stats.map(([l, v], i) => `<div class="stat"><dt>${l}</dt><dd class="num"><span dir="ltr">${i >= 4 ? v : formatAmount(v)}</span>${i >= 4 ? "" : ` <small class="muted">${CURRENCY}</small>`}</dd></div>`).join("")}</dl></section>`;
   const am = analysisModel({ expenses, spentBy, incomeBy, month });
@@ -1257,6 +1261,13 @@ async function viewReports(monthParam) {
 /* ===================== كشف الحساب والتقارير وتصدير PDF ===================== */
 // هذه الوظائف تقرأ من `db` مباشرة (مصدر البيانات الوحيد) ولا تكتب فيه أبداً.
 const WEEK_START_DAY = 6; // السبت أول أيام الأسبوع، وهو المعتاد في دول الخليج
+// يتذكّر من أين فُتحت صفحة الكشف أو التقارير ليعيد زر الإغلاق إليها
+const openedFrom = {};
+window.addEventListener("hashchange", (e) => {
+  repState.panel = ""; stmtOpts.panel = "";
+  const path = (url) => (url.split("#")[1] || "").split("?")[0];
+  openedFrom[path(e.newURL)] = path(e.oldURL);
+});
 const PERIOD_OPTIONS = [["today", "اليوم"], ["week", "هذا الأسبوع"], ["month", "هذا الشهر"], ["prev_month", "الشهر السابق"], ["year", "هذه السنة"], ["custom", "فترة مخصصة"]];
 const TYPE_OPTIONS = [["all", "جميع العمليات"], ["income", "الدخل فقط"], ["expense", "المصروفات فقط"], ["transfer", "التحويلات فقط"]];
 const REPORT_OPTIONS = [["full", "الشامل"], ["income", "الدخل"], ["expenses", "المصروفات"], ["performance", "الأداء المالي"], ["accounts", "الحسابات"], ["transfers", "التحويلات"]];
@@ -1599,7 +1610,7 @@ function statementBlocks(st) {
 
 /* ----- واجهة كشف الحساب (قسم العمليات) ----- */
 let stmtOpts = { account: "all", period: "month", from: "", to: "", type: "all" };
-let repState = { mode: "full", picked: [], open: "", type: "full", period: "month", from: "", to: "", account: "all" };
+let repState = { mode: "full", picked: [], open: "", panel: "", type: "full", period: "month", from: "", to: "", account: "all" };
 function accountOptions(selected) {
   return [`<option value="all"${isAllScope(selected) ? " selected" : ""}>جميع الحسابات</option>`]
     .concat(db.accounts.map((a) => `<option value="${esc(a.id)}"${selected === a.id ? " selected" : ""}>${esc(a.name)}${a.archived ? " (مؤرشف)" : ""}</option>`)).join("");
@@ -1619,28 +1630,6 @@ function openStatement() {
 const bkPeriodChips = (attr, current) => PERIOD_OPTIONS.map(([k, l]) => `<button type="button" class="bk-chip" ${attr}="${k}" aria-pressed="${current === k}">${l}</button>`).join("");
 const bkTypeChips = (attr, current) => TYPE_OPTIONS.map(([k, l]) => `<button type="button" class="bk-chip" ${attr}="${k}" aria-pressed="${current === k}">${l}</button>`).join("");
 const bkDates = (prefix, o) => `<div class="bk-dates"><label class="bk-field"><span>من</span><input type="date" id="${prefix}-from" value="${esc(o.from)}"></label><label class="bk-field"><span>إلى</span><input type="date" id="${prefix}-to" value="${esc(o.to)}"></label></div>`;
-function statementFormHtml(error = "") {
-  const o = stmtOpts;
-  return `<section class="ls-page ls-form-page" dir="rtl">
-    <header class="ls-masthead">
-      <div class="ls-brandline"><span class="ls-mark">${icon("landmark")}</span><span>مصروفي <i> / </i> الإدارة المالية</span></div>
-      <div class="ls-heading"><span class="ls-kicker">التقارير المالية</span><h1>كشف الحساب</h1><p>إعداد كشف تفصيلي للحركات والأرصدة خلال فترة محددة.</p></div>
-      <div class="ls-docmeta"><span>كشف مالي</span><b>ACCOUNT STATEMENT</b></div>
-    </header>
-    <div class="ls-section-head"><div><span class="ls-index">01</span><div><h2>إعداد الكشف</h2><p>أدخل معايير التقرير المطلوبة للمتابعة.</p></div></div><span class="ls-required">حقول التقرير</span></div>
-    <div class="ls-form-sheet">
-      <div class="ls-form-grid">
-        <label class="ls-field ls-field-wide"><span>الحساب المالي</span><select id="st-account" class="ls-select">${accountOptions(o.account)}</select><small>اختر حساباً محدداً أو جميع الحسابات.</small></label>
-        <div class="ls-field"><span>الفترة الزمنية</span><div class="bk-chips" role="group" aria-label="الفترة">${bkPeriodChips("data-st-period", o.period)}</div></div>
-        <div class="ls-field"><span>تصنيف الحركات</span><div class="bk-chips is-2" role="group" aria-label="نوع الحركة">${bkTypeChips("data-st-type", o.type)}</div></div>
-        ${o.period === "custom" ? `<div class="ls-field ls-field-wide">${bkDates("st", o)}</div>` : ""}
-        ${error ? `<p class="st-error ls-error" role="alert">${esc(error)}</p>` : ""}
-      </div>
-      <div class="ls-form-footer"><span>ستُحتسب الأرصدة وفق البيانات المسجلة في التطبيق.</span><button type="button" class="ls-submit" id="st-show">إنشاء كشف الحساب ${icon("chevron-left")}</button></div>
-    </div>
-    <footer class="ls-footnote"><span>MASROOFI FINANCIAL</span><span>بياناتك المالية في عرض منظم وواضح</span></footer>
-  </section>`;
-}
 function bkBalanceChart(opening, rows) {
   const pts = [Number(opening), ...rows.map((r) => Number(r.balance))];
   if (pts.length < 2) return "";
@@ -1673,51 +1662,29 @@ const bkGroups = (rows, all) => {
   }
   return groups.map((g) => `<div class="ls-date"><span>${esc(g.date)}</span><small>${g.items.length} ${g.items.length === 1 ? "حركة" : "حركات"}</small></div>${g.items.map((i) => bkRow(i, all)).join("")}`).join("");
 };
-function statementPreviewHtml(range) {
-  const st = buildStatement(stmtOpts.account, range, stmtOpts.type), s = st.summary;
-  const title = st.isAll ? "جميع الحسابات" : (st.accounts[0] ? st.accounts[0].name : "حساب محذوف");
-  const typeLabel = (TYPE_OPTIONS.find(([k]) => k === stmtOpts.type) || [])[1];
-  const notes = statementNotes(st).map((n) => `<p class="ls-note">${esc(n)}</p>`).join("");
-  const ledger = st.rows.length ? bkGroups(st.rows, st.isAll) : `<p class="ls-empty">لا توجد عمليات في الفترة المحددة</p>`;
-  return `<section class="ls-page ls-result-page" dir="rtl">
-    <header class="ls-masthead ls-result-masthead">
-      <div class="ls-brandline"><span class="ls-mark">${icon("landmark")}</span><span>مصروفي <i> / </i> الإدارة المالية</span></div>
-      <div class="ls-heading"><span class="ls-kicker">بيان مالي معتمد على سجلات التطبيق</span><h1>كشف الحساب</h1><p>${esc(title)} · ${esc(rangeLabel(range))}</p></div>
-      <div class="ls-docmeta"><span>عدد الحركات</span><b>${st.rows.length} عملية</b></div>
-    </header>
-    <section class="ls-balance-band">
-      <div class="ls-balance-label"><span>الرصيد الختامي</span><small>${esc(typeLabel)} · ${esc(rangeLabel(range))}</small></div>
-      <strong class="num">${amt(s.closing)}</strong>
-      <div class="ls-balance-rule"><span>إجمالي الأرصدة في نهاية الفترة</span><span>MASROOFI / FINANCIAL STATEMENT</span></div>
-    </section>
-    <div class="ls-metrics">
-      <div><span>الرصيد الافتتاحي</span><b>${amt(s.opening)}</b><small>بداية الفترة</small></div>
-      <div><span>صافي الحركة</span><b>${amt(s.net)}</b><small>صافي التغير</small></div>
-      <div class="positive"><span>إجمالي الدخل</span><b>${amt(s.income)}</b><small>الحركات الواردة</small></div>
-      <div class="negative"><span>إجمالي المصروفات</span><b>${amt(s.expenses)}</b><small>الحركات الصادرة</small></div>
-    </div>
-    <div class="ls-analysis">
-      <section class="ls-report-block"><div class="ls-block-title"><span>01 / التحليل</span><h2>تطور الرصيد</h2></div>${bkBalanceChart(s.opening, st.rows) || `<p class="ls-empty">لا تتوفر نقاط كافية لعرض المنحنى.</p>`}</section>
-      <section class="ls-report-block"><div class="ls-block-title"><span>02 / توزيع المصروفات</span><h2>حسب التصنيف</h2></div>${bkCategoryBars(st.rows) || `<p class="ls-empty">لا توجد مصروفات في الفترة.</p>`}</section>
-      <section class="ls-report-block ls-transfer-block"><div class="ls-block-title"><span>03 / حركة الأموال</span><h2>التحويلات</h2></div><dl class="ls-transfer-values"><div><dt>تحويلات واردة</dt><dd>${amt(s.transfersIn)}</dd></div><div><dt>تحويلات صادرة</dt><dd>${amt(s.transfersOut)}</dd></div></dl></section>
-    </div>
-    ${notes}
-    <section class="ls-ledger">
-      <header class="ls-ledger-head"><div><span>04 / التفاصيل</span><h2>سجل الحركات المالية</h2></div><b>${st.rows.length} <small>عملية</small></b></header>
-      <div class="ls-ledger-columns"><span>تفاصيل العملية</span><span>قيمة الحركة</span><span>الرصيد</span></div>
-      ${ledger}
-      ${!st.rows.length ? "" : `<div class="ls-ledger-end">نهاية سجل الحركات <span>${st.rows.length} سجل</span></div>`}
-    </section>
-    <div class="ls-actions"><button type="button" class="ls-back" id="st-back">${icon("sliders")} تعديل المعايير</button><button type="button" class="ls-submit" id="st-pdf">${icon("download")} تصدير PDF</button></div>
-    <footer class="ls-footnote"><span>MASROOFI FINANCIAL</span><span>تم إنشاء الكشف من بيانات التطبيق</span></footer>
-  </section>`;
-}
+// صفحة واحدة: المعايير ثم الرصيد ثم الحركات، وتتحدّث النتيجة فور تغيير أي معيار
 function viewStatementPage() {
-  const range = stmtPreviewRange || null;
-  return `<div class="ls-wrap">${range ? statementPreviewHtml(range) : statementFormHtml()}</div>`;
+  const o = stmtOpts, range = periodRange(o.period, { from: o.from, to: o.to }), valid = rangeIsValid(range);
+  let body = `<p class="bk-empty bk-panel">اختر تاريخ بداية ونهاية صحيحين لعرض الكشف.</p>`;
+  if (valid) {
+    const st = buildStatement(o.account, range, o.type), sm = st.summary;
+    const figure = (label, v) => `<div><dt>${label}</dt><dd>${amt(v)}</dd></div>`;
+    const extra = (title, content) => (content ? `<details class="st-more"><summary>${title}${icon("chevron-left")}</summary><div>${content}</div></details>` : "");
+    body = `<div class="rp-hero">
+      <header><h2>الرصيد الختامي</h2><span>${st.rows.length} عملية</span></header>
+      <p><strong>${amt(sm.closing)}</strong></p>
+      <dl>${figure("الرصيد الافتتاحي", sm.opening)}${figure("صافي الحركة", sm.net)}${figure("إجمالي الدخل", sm.income)}${figure("إجمالي المصروفات", sm.expenses)}</dl>
+    </div>
+    ${statementNotes(st).map((n) => `<p class="rp-hint">${esc(n)}</p>`).join("")}
+    <h2 class="rp-title">سجل الحركات</h2>
+    <div class="st-ledger">${st.rows.length ? bkGroups(st.rows, st.isAll) : `<p class="bk-empty">لا توجد عمليات في الفترة المحددة</p>`}</div>
+    <div>${extra("تطور الرصيد", bkBalanceChart(sm.opening, st.rows))}${extra("المصروفات حسب التصنيف", bkCategoryBars(st.rows))}${extra("التحويلات", `<dl class="bk-kv">${figure("تحويلات واردة", sm.transfersIn)}${figure("تحويلات صادرة", sm.transfersOut)}</dl>`)}</div>
+    <div class="bk-dock"><button type="button" class="bk-cta" id="st-pdf">${icon("download")} تصدير كشف الحساب PDF</button></div>`;
+  }
+  return `<section class="bk-page rp st" dir="rtl"><h1 class="st-h1">كشف الحساب</h1>${repFiltersHtml(o, valid ? range : null, "st")}${body}</section>`;
 }
-function drawStatementForm(error = "") { stmtPreviewRange = null; render(); }
-function drawStatementPreview(range) { stmtPreviewRange = range; render(); }
+function drawStatementForm() { render(); }
+function drawStatementPreview() { render(); }
 
 /* ----- مركز التقارير (قسم التحليل) ----- */
 const kpiUi = (k) => (k.m ? `<span dir="ltr">${formatAmount(k.v)}</span> <small class="muted">${CURRENCY}</small>` : `<span dir="ltr">${esc(k.v)}</span>`);
@@ -1760,6 +1727,36 @@ function reportBlocksWebHtml(blocks) {
 const REPORT_ICONS = { income: "trending-up", expenses: "trending-down", performance: "chart-no-axes-combined", accounts: "landmark", transfers: "repeat" };
 const repKeys = () => (repState.mode === "full" ? REPORT_SECTIONS : REPORT_SECTIONS.filter((k) => repState.picked.includes(k)));
 const repButtonLabel = (keys) => (!keys.length ? "اختر قسماً للتصدير" : keys.length === REPORT_SECTIONS.length ? "تصدير التقرير الشامل PDF" : keys.length === 1 ? `تصدير ${REPORT_OPTIONS.find((o) => o[0] === keys[0])[1]} PDF` : `تصدير الأقسام المحددة (${keys.length}) PDF`);
+const CALENDAR_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>';
+function repFiltersHtml(o, range, prefix = "rep") {
+  const accounts = [["all", "جميع الحسابات"], ...db.accounts.map((a) => [a.id, `${a.name}${a.archived ? " (مؤرشف)" : ""}`])];
+  const account = accounts.find(([id]) => id === o.account) || accounts[0];
+  const period = PERIOD_OPTIONS.find(([k]) => k === o.period) || PERIOD_OPTIONS[2];
+  const type = TYPE_OPTIONS.find(([k]) => k === o.type) || TYPE_OPTIONS[0];
+  const cell = (key, label, value, note = "") => `<button type="button" class="fx-cell fx-${key}" data-${prefix}-panel="${key}" aria-haspopup="dialog"><small>${label}</small><b>${esc(value)}</b>${note ? `<small>${esc(note)}</small>` : ""}${icon("chevron-down")}</button>`;
+  return `<div class="fx-bar${prefix === "st" ? "" : " no-type"}">
+    ${cell("period", "الفترة", period[1], range ? rangeLabel(range) : "")}
+    ${cell("account", "الحساب", account[1])}
+    ${prefix === "st" ? cell("type", "نوع الحركة", type[1]) : ""}
+  </div>${o.panel ? filterSheetHtml(o, range, prefix, accounts) : ""}`;
+}
+function filterSheetHtml(o, range, prefix, accounts) {
+  const key = o.panel;
+  const title = key === "period" ? "اختر الفترة" : key === "account" ? "اختر الحساب" : "نوع الحركة";
+  let items;
+  if (key === "period") items = PERIOD_OPTIONS.map(([k, l]) => [k, l, k === "custom" ? "حدّد تاريخ البداية والنهاية" : rangeLabel(periodRange(k, {}))]);
+  else if (key === "account") items = accounts.map(([id, name]) => [id, name, range ? `الرصيد الختامي ${formatAmount(buildStatement(id, range, "all").summary.closing)} ${CURRENCY}` : ""]);
+  else items = TYPE_OPTIONS.map(([k, l]) => [k, l, ""]);
+  const current = key === "account" ? (accounts.some(([id]) => id === o.account) ? o.account : "all") : o[key];
+  return `<div class="fx-layer">
+    <button type="button" class="fx-backdrop" data-${prefix}-panel="" aria-label="إغلاق" tabindex="-1"></button>
+    <div class="fx-sheet" role="dialog" aria-modal="true" aria-label="${title}">
+      <header><h2>${title}</h2><button type="button" class="fx-close" data-${prefix}-panel="">إغلاق</button></header>
+      <div class="fx-list">${items.map(([k, l, note]) => `<button type="button" data-${prefix}-${key}="${esc(k)}" aria-pressed="${k === current}"><span><b>${esc(l)}</b>${note ? `<small>${esc(note)}</small>` : ""}</span><i>${k === current ? icon("check") : ""}</i></button>`).join("")}</div>
+      ${key === "period" && o.period === "custom" ? `<div class="fx-custom">${bkDates(prefix, o)}<button type="button" class="bk-cta" data-${prefix}-panel="">تطبيق</button></div>` : ""}
+    </div>
+  </div>`;
+}
 function reportPageHtml() {
   const o = repState, range = periodRange(o.period, { from: o.from, to: o.to }), valid = rangeIsValid(range);
   const full = valid ? buildFullReport(o.account, range) : null, custom = o.mode === "custom", keys = repKeys();
@@ -1785,11 +1782,7 @@ function reportPageHtml() {
     <div class="bk-dock"><button type="button" class="bk-cta" id="rep-pdf"${keys.length ? "" : " disabled"}>${icon("download")} <span>${repButtonLabel(keys)}</span></button></div>`;
   }
   return `<section class="bk-page rp">
-    <div class="rp-filters">
-      <label class="bk-field"><span>الفترة</span><select id="rep-period" class="bk-select">${PERIOD_OPTIONS.map(([k, l]) => `<option value="${k}"${o.period === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>
-      <label class="bk-field"><span>الحساب</span><select id="rep-account" class="bk-select">${accountOptions(o.account)}</select></label>
-    </div>
-    ${o.period === "custom" ? bkDates("rep", o) : ""}
+    ${repFiltersHtml(o, valid ? range : null)}
         ${body}
   </section>`;
 }
@@ -2088,20 +2081,24 @@ function bindView(r) {
   const add = $("#add-btn"); if (add) add.onclick = () => openEntry(null, r.month || currentMonth());
   const opsStatement = $("#ops-statement"); if (opsStatement) opsStatement.onclick = openStatement;
   const reportEntry = $("#open-report-center"); if (reportEntry) reportEntry.onclick = () => go("/report-center");
-  const stAccount = $("#st-account"); if (stAccount) stAccount.onchange = () => { stmtOpts.account = stAccount.value; };
-  view.querySelectorAll("[data-st-period]").forEach(b => b.onclick = () => { stmtOpts.period=b.dataset.stPeriod; if(stmtOpts.period==="custom") customDefaults(stmtOpts); stmtPreviewRange=null; render(); });
-  view.querySelectorAll("[data-st-type]").forEach(b => b.onclick = () => { stmtOpts.type=b.dataset.stType; stmtPreviewRange=null; render(); });
-  bindDateInputs(view,"st",stmtOpts,()=>{stmtPreviewRange=null;render();});
-  const stShow=$("#st-show"); if(stShow) stShow.onclick=()=>{const r=periodRange(stmtOpts.period,{from:stmtOpts.from,to:stmtOpts.to}); if(!rangeIsValid(r)){toast("اختر تاريخ بداية ونهاية صحيحين");return;} stmtPreviewRange=r;render();};
-  const stBack=$("#st-back"); if(stBack) stBack.onclick=()=>{stmtPreviewRange=null;render();};
-  const stPdf=$("#st-pdf"); if(stPdf) stPdf.onclick=()=>{const st=buildStatement(stmtOpts.account,stmtPreviewRange,stmtOpts.type);exportPdf({title:"كشف الحساب",fileName:`Masroofi_Account_Statement_${periodSlug(stmtPreviewRange)}.pdf`,blocks:statementBlocks(st),btn:stPdf});};
+  const sheet = view.querySelector(".fx-sheet");
+  if (sheet) {
+    sheet.onkeydown = (e) => { if (e.key === "Escape") sheet.querySelector(".fx-close").click(); };
+    (sheet.querySelector('[aria-pressed="true"]') || sheet.querySelector(".fx-close")).focus({ preventScroll: true });
+  }
+  view.querySelectorAll("[data-st-panel]").forEach((b) => (b.onclick = () => { stmtOpts.panel = stmtOpts.panel === b.dataset.stPanel ? "" : b.dataset.stPanel; render(); }));
+  for (const key of ["period", "account", "type"]) view.querySelectorAll(`button[data-st-${key}]`).forEach((b) => (b.onclick = () => { stmtOpts[key] = b.getAttribute(`data-st-${key}`); stmtOpts.panel = key === "period" && stmtOpts.period === "custom" ? "period" : ""; if (key === "period" && stmtOpts.period === "custom") customDefaults(stmtOpts); render(); }));
+  if (stmtOpts.period === "custom" && $("#st-from")) bindDateInputs(view, "st", stmtOpts, render);
+  const stPdf=$("#st-pdf"); if(stPdf) stPdf.onclick=()=>{const range=periodRange(stmtOpts.period,{from:stmtOpts.from,to:stmtOpts.to}); const st=buildStatement(stmtOpts.account,range,stmtOpts.type);exportPdf({title:"كشف الحساب",fileName:`Masroofi_Account_Statement_${periodSlug(range)}.pdf`,blocks:statementBlocks(st),btn:stPdf});};
   view.querySelectorAll("[data-rep-mode]").forEach((b) => (b.onclick = () => { repState.mode = b.dataset.repMode; render(); }));
   view.querySelectorAll("[data-rep-open]").forEach((b) => (b.onclick = () => { repState.open = repState.open === b.dataset.repOpen ? "" : b.dataset.repOpen; render(); }));
   view.querySelectorAll("[data-rep-pick]").forEach((c) => (c.onchange = () => {
     repState.picked = [...view.querySelectorAll("[data-rep-pick]:checked")].map((x) => x.dataset.repPick);
     const btn = $("#rep-pdf"), keys = repKeys(); btn.disabled = !keys.length; btn.querySelector("span").textContent = repButtonLabel(keys);
   }));
-  const repPeriod = $("#rep-period"); if (repPeriod) repPeriod.onchange = () => { repState.period = repPeriod.value; if (repState.period === "custom") customDefaults(repState); render(); };
+  view.querySelectorAll("[data-rep-panel]").forEach((b) => (b.onclick = () => { repState.panel = repState.panel === b.dataset.repPanel ? "" : b.dataset.repPanel; render(); }));
+  view.querySelectorAll("button[data-rep-period]").forEach((b) => (b.onclick = () => { repState.period = b.dataset.repPeriod; repState.panel = repState.period === "custom" ? "period" : ""; if (repState.period === "custom") customDefaults(repState); render(); }));
+  view.querySelectorAll("button[data-rep-account]").forEach((b) => (b.onclick = () => { repState.account = b.dataset.repAccount; repState.panel = ""; render(); }));
   const repAccount = $("#rep-account"); if (repAccount) repAccount.onchange = () => { repState.account = repAccount.value; render(); };
   bindDateInputs(view, "rep", repState, () => render());
   const repPdf = $("#rep-pdf"); if (repPdf) repPdf.onclick = () => exportReportPdf(repPdf);

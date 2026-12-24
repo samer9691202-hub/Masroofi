@@ -2939,7 +2939,7 @@ body { position:fixed; inset:0; }
 }
 
 /* صفحة التقارير */
-.rp-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
+
 .rp-hero{display:grid;gap:.9rem;padding:1.15rem;border-radius:1.1rem;background:var(--primary);color:var(--primary-fg)}
 .rp-hero header{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;flex-wrap:wrap;padding-bottom:.7rem;border-bottom:1px solid color-mix(in srgb,var(--primary-fg) 30%,transparent)}
 .rp-hero h2{margin:0;font-family:"El Messiri",serif;font-size:1.25rem}
@@ -2972,3 +2972,44 @@ body { position:fixed; inset:0; }
 .rp .bk-cta{min-height:3.2rem;border-radius:.8rem}
 .rp .bk-cta:disabled{opacity:.5}
 .rp button:focus-visible,.rp input:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+
+/* كشف الحساب */
+.st-h1{margin:0;font-family:"El Messiri",serif;font-size:1.4rem}
+.st .rp-hero dd,.st .rp-hero strong{color:inherit}
+.st .rp-hero dd *,.st .rp-hero strong *{color:inherit}
+.st-ledger{border:1px solid var(--border);border-radius:1rem;background:var(--card);padding:0 .8rem;min-width:0}
+.st-more{border-bottom:1px solid var(--border)}
+.st-more summary{display:flex;justify-content:space-between;align-items:center;padding:.85rem 0;font-weight:700;list-style:none;cursor:pointer}
+.st-more summary::-webkit-details-marker{display:none}
+.st-more summary svg{width:1.1rem;height:1.1rem;color:var(--muted-fg)}
+.st-more[open] summary svg{transform:rotate(-90deg)}
+.st-more>div{padding-bottom:.9rem;min-width:0}
+
+/* شريط المعايير وقائمة الاختيار */
+.fx-bar{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--border);border:1px solid var(--border);border-radius:1rem;overflow:hidden}
+.fx-cell{position:relative;min-width:0;display:grid;align-content:start;gap:.1rem;padding:.7rem .9rem;padding-inline-end:2.2rem;background:var(--card);text-align:start}
+.fx-period,.fx-bar.no-type .fx-account{grid-column:1/-1}
+.fx-cell small{color:var(--muted-fg);font-size:var(--fs-xs)}
+.fx-cell b{font-size:var(--fs-sm);overflow-wrap:anywhere}
+.fx-cell svg{position:absolute;inset-inline-end:.8rem;top:50%;translate:0 -50%;width:1rem;height:1rem;color:var(--primary)}
+.fx-layer{position:fixed;inset:0;z-index:1000;display:flex;align-items:flex-end;justify-content:center}
+.fx-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.45);border:0}
+.fx-sheet{position:relative;width:min(100%,32rem);max-height:85%;overflow-y:auto;background:var(--card);border-radius:1.25rem 1.25rem 0 0;padding:0 1rem calc(1rem + env(safe-area-inset-bottom,0px))}
+.fx-sheet header{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;padding:.9rem 0;background:var(--card);border-bottom:1px solid var(--border)}
+.fx-sheet h2{margin:0;font-family:"El Messiri",serif;font-size:1.2rem}
+.fx-close{min-height:2.75rem;color:var(--primary);font-weight:700}
+.fx-list button{width:100%;display:flex;align-items:center;justify-content:space-between;gap:.75rem;min-height:3.4rem;padding:.6rem 0;border-bottom:1px solid var(--border);text-align:start}
+.fx-list span{display:grid;gap:.1rem;min-width:0}
+.fx-list small{color:var(--muted-fg);font-size:var(--fs-xs)}
+.fx-list i{flex:none;display:grid;place-items:center;width:1.5rem;height:1.5rem;border:2px solid var(--border);border-radius:50%}
+.fx-list [aria-pressed="true"] b{color:var(--primary)}
+.fx-list [aria-pressed="true"] i{background:var(--primary);border-color:var(--primary);color:var(--primary-fg)}
+.fx-list i svg{width:.9rem;height:.9rem}
+.fx-custom{display:grid;gap:.75rem;padding-top:.9rem}
+
+/* بطاقة الملخص: سطح هادئ، واللون الأساسي للتمييز فقط */
+.rp-hero{background:var(--card);color:var(--foreground);border:1px solid var(--border);border-top:3px solid var(--primary)}
+.rp-hero header,.rp-hero .is-wide{border-color:var(--border)}
+.rp-hero header span,.rp-hero p>span,.rp-hero dt,.rp-hero small{color:var(--muted-fg)}
+.rp-meter{background:var(--muted)}
+.rp-meter i{background:var(--primary)}
