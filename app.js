@@ -855,7 +855,7 @@ function bindHome() {
 function moreRow(href, iconName, title, description, cls = "") {
   return `<a class="more-row ${cls}" href="#${href}"><span class="more-icon">${icon(iconName)}</span><span class="more-copy"><b>${title}</b><small>${description}</small></span><span class="more-arrow">${icon("chevron-left")}</span></a>`;
 }
-const APP_VERSION = 229;
+const APP_VERSION = 235;
 const LAST_BACKUP_KEY = "masroofi-last-backup";
 function downloadFile(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -1234,7 +1234,7 @@ async function viewReports(monthParam) {
   const transferCount = allMonthTxs.filter((t) => t.kind === "transfer").length;
   const stats = [["المتوسط اليومي", dailyAverage(spent, month)], ["أكبر مصروف", largest], ["الدخل", income], [balance < 0 ? "صرفت فوق دخلك" : "المتبقي من الدخل", Math.abs(balance)], ["عدد العمليات", monthOperations], ["التحويلات", transferCount]];
   let h = monthBar(month, "/reports");
-  h += `<button type="button" class="reports-entry-card" id="open-report-center"><span class="reports-entry-icon">${icon("file-chart-column")}</span><span class="reports-entry-copy"><b>التقارير</b><small>تقارير الدخل والمصروفات والأداء والحسابات</small></span><span class="reports-entry-arrow">${icon("arrow-left")}</span></button>`;
+  h += `<button type="button" class="reports-entry-card" id="open-report-center"><span class="reports-entry-icon">${icon("file-chart-column")}</span><span class="reports-entry-copy"><b>التقارير</b><small>تقرير شامل، وتقارير الدخل والمصروفات والأداء والحسابات والتحويلات</small></span><span class="reports-entry-arrow">${icon("chevron-left")}</span></button>`;
   h += `<section class="hero" aria-label="ملخص الشهر"><p class="lbl">صرفت في ${month === currentMonth() ? "هذا الشهر" : monthLabel(month)}</p><p class="big"><b class="num" dir="ltr">${formatAmount(spent)}</b><span>${CURRENCY}</span></p><p class="sub">${change === null ? "لا توجد مصاريف في الشهر السابق للمقارنة." : change === 0 ? "مثل الشهر السابق تماماً." : `${change > 0 ? "↗ أكثر من" : "↘ أقل من"} الشهر السابق بنسبة <span dir="ltr">${Math.abs(change)}%</span>`}</p></section>`;
   h += `<section style="margin-top:1rem" aria-label="أرقام الشهر"><dl class="stat-grid" style="margin-top:0">${stats.map(([l, v], i) => `<div class="stat"><dt>${l}</dt><dd class="num"><span dir="ltr">${i >= 4 ? v : formatAmount(v)}</span>${i >= 4 ? "" : ` <small class="muted">${CURRENCY}</small>`}</dd></div>`).join("")}</dl></section>`;
   const am = analysisModel({ expenses, spentBy, incomeBy, month });
@@ -1259,7 +1259,7 @@ async function viewReports(monthParam) {
 const WEEK_START_DAY = 6; // السبت أول أيام الأسبوع، وهو المعتاد في دول الخليج
 const PERIOD_OPTIONS = [["today", "اليوم"], ["week", "هذا الأسبوع"], ["month", "هذا الشهر"], ["prev_month", "الشهر السابق"], ["year", "هذه السنة"], ["custom", "فترة مخصصة"]];
 const TYPE_OPTIONS = [["all", "جميع العمليات"], ["income", "الدخل فقط"], ["expense", "المصروفات فقط"], ["transfer", "التحويلات فقط"]];
-const REPORT_OPTIONS = [["income", "الدخل"], ["expenses", "المصروفات"], ["performance", "الأداء المالي"], ["accounts", "الحسابات"], ["transfers", "التحويلات"]];
+const REPORT_OPTIONS = [["full", "الشامل"], ["income", "الدخل"], ["expenses", "المصروفات"], ["performance", "الأداء المالي"], ["accounts", "الحسابات"], ["transfers", "التحويلات"]];
 const DAY_MS = 86400000;
 const dayNum = (s) => { const [y, m, d] = s.split("-").map(Number); return Math.round(Date.UTC(y, m - 1, d) / DAY_MS); };
 const dayStr = (n) => new Date(n * DAY_MS).toISOString().slice(0, 10);
@@ -1540,7 +1540,24 @@ function buildReportRaw(type, accountId, range) {
 
 /* ----- كتل التقرير المستقلة عن العرض ----- */
 // يضيف المؤشرات الرئيسية إلى أعلى التقرير داخل PDF، بعد بيانات الفترة مباشرة
+const REPORT_SECTIONS = ["income", "expenses", "performance", "accounts", "transfers"];
+// التقرير الشامل يعيد استخدام حسابات كل قسم كما هي، فتتطابق أرقامه مع التقارير المستقلة
+function buildFullReport(accountId, range, keys = REPORT_SECTIONS) {
+  if (keys.length < REPORT_SECTIONS.length) {
+    const parts = keys.map((key) => buildReportRaw(key, accountId, range)), blocks = [parts[0].blocks[0]];
+    parts.forEach((s, i) => blocks.push(...(i ? [{ t: "page" }] : []), headBlk(s.title), kvBlk(kvItemsOf(s.kpis)), ...s.blocks.slice(1)));
+    return { title: "تقرير مالي مخصص", slug: "custom", blocks };
+  }
+  const sections = REPORT_SECTIONS.map((key) => ({ key, ...buildReportRaw(key, accountId, range) }));
+  const [inc, exp, , accs, trs] = sections;
+  const income = inc.kpis[0].v, spent = exp.kpis[0].v, net = round2(income - spent);
+  const kpis = [kp(net >= 0 ? "صافي الفائض" : "صافي العجز", Math.abs(net), true), kp("إجمالي الدخل", income, true), kp("إجمالي المصروفات", spent, true), kp("إجمالي الأرصدة الختامية", accs.kpis[0].v, true), kp("إجمالي المبالغ المحوّلة", trs.kpis[1].v, true)];
+  const blocks = [inc.blocks[0], headBlk("الملخص العام"), kvBlk(kvItemsOf(kpis))];
+  for (const s of sections) blocks.push({ t: "page" }, headBlk(s.title), kvBlk(kvItemsOf(s.kpis)), ...s.blocks.slice(1));
+  return { title: "التقرير المالي الشامل", slug: "full", kpis, blocks, sections };
+}
 function buildReport(type, accountId, range) {
+  if (type === "full") return buildFullReport(accountId, range);
   const r = buildReportRaw(type, accountId, range);
   r.blocks = [r.blocks[0], headBlk("المؤشرات الرئيسية"), kvBlk(kvItemsOf(r.kpis)), ...r.blocks.slice(1)];
   return r;
@@ -1582,7 +1599,7 @@ function statementBlocks(st) {
 
 /* ----- واجهة كشف الحساب (قسم العمليات) ----- */
 let stmtOpts = { account: "all", period: "month", from: "", to: "", type: "all" };
-let repState = { type: "performance", period: "month", from: "", to: "", account: "all" };
+let repState = { mode: "full", picked: [], open: "", type: "full", period: "month", from: "", to: "", account: "all" };
 function accountOptions(selected) {
   return [`<option value="all"${isAllScope(selected) ? " selected" : ""}>جميع الحسابات</option>`]
     .concat(db.accounts.map((a) => `<option value="${esc(a.id)}"${selected === a.id ? " selected" : ""}>${esc(a.name)}${a.archived ? " (مؤرشف)" : ""}</option>`)).join("");
@@ -1604,19 +1621,24 @@ const bkTypeChips = (attr, current) => TYPE_OPTIONS.map(([k, l]) => `<button typ
 const bkDates = (prefix, o) => `<div class="bk-dates"><label class="bk-field"><span>من</span><input type="date" id="${prefix}-from" value="${esc(o.from)}"></label><label class="bk-field"><span>إلى</span><input type="date" id="${prefix}-to" value="${esc(o.to)}"></label></div>`;
 function statementFormHtml(error = "") {
   const o = stmtOpts;
-  return `<section class="bk-page">
-    <p class="bk-lead">حدّد الحساب والفترة ونوع الحركات، ثم اعرض الكشف وصدّره PDF.</p>
-    <div class="bk-panel">
-      <div class="bk-panel-head"><b>معايير الكشف</b><small>يمكن تعديلها بعد العرض</small></div>
-      <div class="bk-form">
-        <label class="bk-field"><span>الحساب</span><select id="st-account" class="bk-select">${accountOptions(o.account)}</select></label>
-        <div class="bk-field"><span>الفترة</span><div class="bk-chips" role="group" aria-label="الفترة">${bkPeriodChips("data-st-period", o.period)}</div></div>
-        ${o.period === "custom" ? bkDates("st", o) : ""}
-        <div class="bk-field"><span>نوع الحركة</span><div class="bk-chips is-2" role="group" aria-label="نوع الحركة">${bkTypeChips("data-st-type", o.type)}</div></div>
-        ${error ? `<p class="st-error" role="alert">${esc(error)}</p>` : ""}
+  return `<section class="ls-page ls-form-page" dir="rtl">
+    <header class="ls-masthead">
+      <div class="ls-brandline"><span class="ls-mark">${icon("landmark")}</span><span>مصروفي <i> / </i> الإدارة المالية</span></div>
+      <div class="ls-heading"><span class="ls-kicker">التقارير المالية</span><h1>كشف الحساب</h1><p>إعداد كشف تفصيلي للحركات والأرصدة خلال فترة محددة.</p></div>
+      <div class="ls-docmeta"><span>كشف مالي</span><b>ACCOUNT STATEMENT</b></div>
+    </header>
+    <div class="ls-section-head"><div><span class="ls-index">01</span><div><h2>إعداد الكشف</h2><p>أدخل معايير التقرير المطلوبة للمتابعة.</p></div></div><span class="ls-required">حقول التقرير</span></div>
+    <div class="ls-form-sheet">
+      <div class="ls-form-grid">
+        <label class="ls-field ls-field-wide"><span>الحساب المالي</span><select id="st-account" class="ls-select">${accountOptions(o.account)}</select><small>اختر حساباً محدداً أو جميع الحسابات.</small></label>
+        <div class="ls-field"><span>الفترة الزمنية</span><div class="bk-chips" role="group" aria-label="الفترة">${bkPeriodChips("data-st-period", o.period)}</div></div>
+        <div class="ls-field"><span>تصنيف الحركات</span><div class="bk-chips is-2" role="group" aria-label="نوع الحركة">${bkTypeChips("data-st-type", o.type)}</div></div>
+        ${o.period === "custom" ? `<div class="ls-field ls-field-wide">${bkDates("st", o)}</div>` : ""}
+        ${error ? `<p class="st-error ls-error" role="alert">${esc(error)}</p>` : ""}
       </div>
-      <button type="button" class="bk-cta" id="st-show">عرض الكشف</button>
+      <div class="ls-form-footer"><span>ستُحتسب الأرصدة وفق البيانات المسجلة في التطبيق.</span><button type="button" class="ls-submit" id="st-show">إنشاء كشف الحساب ${icon("chevron-left")}</button></div>
     </div>
+    <footer class="ls-footnote"><span>MASROOFI FINANCIAL</span><span>بياناتك المالية في عرض منظم وواضح</span></footer>
   </section>`;
 }
 function bkBalanceChart(opening, rows) {
@@ -1637,11 +1659,11 @@ function bkCategoryBars(rows) {
 }
 const bkRow = (r, all) => {
   const isIn = r.inAmt != null, isOut = !isIn && r.outAmt != null, amount = isIn ? r.inAmt : r.outAmt;
-  return `<div class="bk-tr${isIn ? " is-in" : isOut ? " is-out" : ""}">
-    <div class="bk-td-desc"><b>${esc(r.desc) || "—"}</b><small>${esc(r.category)}${all ? ` · ${esc(r.account)}` : ""} · #${esc(r.no)}</small></div>
-    <span class="bk-td-amt num" dir="ltr">${amount == null ? "—" : `${isIn ? "+" : "−"}${formatAmount(amount)}`}</span>
-    <span class="bk-td-bal num" dir="ltr">${formatAmount(r.balance)}</span>
-  </div>`;
+  return `<article class="ls-row${isIn ? " is-in" : isOut ? " is-out" : ""}">
+    <div class="ls-row-main"><span class="ls-row-kind">${isIn ? "إيراد" : isOut ? "مصروف" : "تحويل"}</span><b>${esc(r.desc) || "—"}</b><small>${esc(r.category)}${all ? ` · ${esc(r.account)}` : ""} · رقم ${esc(r.no)}</small></div>
+    <div class="ls-row-amount num" dir="ltr">${amount == null ? "—" : `${isIn ? "+" : "−"}${formatAmount(amount)}`}</div>
+    <div class="ls-row-balance"><small>الرصيد بعد الحركة</small><b class="num" dir="ltr">${formatAmount(r.balance)}</b></div>
+  </article>`;
 };
 const bkGroups = (rows, all) => {
   const groups = [];
@@ -1649,42 +1671,50 @@ const bkGroups = (rows, all) => {
     const last = groups[groups.length - 1];
     if (last && last.date === r.date) last.items.push(r); else groups.push({ date: r.date, items: [r] });
   }
-  return groups.map((g) => `<div class="bk-day" dir="ltr">${esc(g.date)}</div>${g.items.map((i) => bkRow(i, all)).join("")}`).join("");
+  return groups.map((g) => `<div class="ls-date"><span>${esc(g.date)}</span><small>${g.items.length} ${g.items.length === 1 ? "حركة" : "حركات"}</small></div>${g.items.map((i) => bkRow(i, all)).join("")}`).join("");
 };
 function statementPreviewHtml(range) {
   const st = buildStatement(stmtOpts.account, range, stmtOpts.type), s = st.summary;
   const title = st.isAll ? "جميع الحسابات" : (st.accounts[0] ? st.accounts[0].name : "حساب محذوف");
   const typeLabel = (TYPE_OPTIONS.find(([k]) => k === stmtOpts.type) || [])[1];
-  const notes = statementNotes(st).map((n) => `<p class="bk-note">${esc(n)}</p>`).join("");
-  const ledger = st.rows.length ? bkGroups(st.rows, st.isAll) : `<p class="bk-empty">لا توجد عمليات في الفترة المحددة</p>`;
-  return `<section class="bk-page">
-    <header class="bk-top"><div><span class="bk-eyebrow">${esc(typeLabel)} · ${esc(rangeLabel(range))}</span><h2 class="bk-h1">${esc(title)}</h2></div><span class="bk-count">${st.rows.length} عملية</span></header>
-    <div class="bk-panel bk-summary">
-      <div class="bk-sum-main"><span>الرصيد الختامي</span><strong>${amt(s.closing)}</strong></div>
-      <dl class="bk-sum-grid">
-        <div><dt>الرصيد الافتتاحي</dt><dd>${amt(s.opening)}</dd></div>
-        <div><dt>صافي الحركة</dt><dd>${amt(s.net)}</dd></div>
-        <div><dt>إجمالي الدخل</dt><dd class="bk-in">${amt(s.income)}</dd></div>
-        <div><dt>إجمالي المصروفات</dt><dd class="bk-out">${amt(s.expenses)}</dd></div>
-      </dl>
-      ${bkBalanceChart(s.opening, st.rows)}
+  const notes = statementNotes(st).map((n) => `<p class="ls-note">${esc(n)}</p>`).join("");
+  const ledger = st.rows.length ? bkGroups(st.rows, st.isAll) : `<p class="ls-empty">لا توجد عمليات في الفترة المحددة</p>`;
+  return `<section class="ls-page ls-result-page" dir="rtl">
+    <header class="ls-masthead ls-result-masthead">
+      <div class="ls-brandline"><span class="ls-mark">${icon("landmark")}</span><span>مصروفي <i> / </i> الإدارة المالية</span></div>
+      <div class="ls-heading"><span class="ls-kicker">بيان مالي معتمد على سجلات التطبيق</span><h1>كشف الحساب</h1><p>${esc(title)} · ${esc(rangeLabel(range))}</p></div>
+      <div class="ls-docmeta"><span>عدد الحركات</span><b>${st.rows.length} عملية</b></div>
+    </header>
+    <section class="ls-balance-band">
+      <div class="ls-balance-label"><span>الرصيد الختامي</span><small>${esc(typeLabel)} · ${esc(rangeLabel(range))}</small></div>
+      <strong class="num">${amt(s.closing)}</strong>
+      <div class="ls-balance-rule"><span>إجمالي الأرصدة في نهاية الفترة</span><span>MASROOFI / FINANCIAL STATEMENT</span></div>
+    </section>
+    <div class="ls-metrics">
+      <div><span>الرصيد الافتتاحي</span><b>${amt(s.opening)}</b><small>بداية الفترة</small></div>
+      <div><span>صافي الحركة</span><b>${amt(s.net)}</b><small>صافي التغير</small></div>
+      <div class="positive"><span>إجمالي الدخل</span><b>${amt(s.income)}</b><small>الحركات الواردة</small></div>
+      <div class="negative"><span>إجمالي المصروفات</span><b>${amt(s.expenses)}</b><small>الحركات الصادرة</small></div>
     </div>
-    <div class="bk-two">
-      <div class="bk-panel"><div class="bk-panel-head"><b>المصروفات حسب التصنيف</b></div>${bkCategoryBars(st.rows) || `<p class="bk-empty">لا توجد مصروفات في الفترة</p>`}</div>
-      <div class="bk-panel"><div class="bk-panel-head"><b>التحويلات</b></div><dl class="bk-kv"><div><dt>واردة</dt><dd>${amt(s.transfersIn)}</dd></div><div><dt>صادرة</dt><dd>${amt(s.transfersOut)}</dd></div></dl></div>
+    <div class="ls-analysis">
+      <section class="ls-report-block"><div class="ls-block-title"><span>01 / التحليل</span><h2>تطور الرصيد</h2></div>${bkBalanceChart(s.opening, st.rows) || `<p class="ls-empty">لا تتوفر نقاط كافية لعرض المنحنى.</p>`}</section>
+      <section class="ls-report-block"><div class="ls-block-title"><span>02 / توزيع المصروفات</span><h2>حسب التصنيف</h2></div>${bkCategoryBars(st.rows) || `<p class="ls-empty">لا توجد مصروفات في الفترة.</p>`}</section>
+      <section class="ls-report-block ls-transfer-block"><div class="ls-block-title"><span>03 / حركة الأموال</span><h2>التحويلات</h2></div><dl class="ls-transfer-values"><div><dt>تحويلات واردة</dt><dd>${amt(s.transfersIn)}</dd></div><div><dt>تحويلات صادرة</dt><dd>${amt(s.transfersOut)}</dd></div></dl></section>
     </div>
     ${notes}
-    <div class="bk-panel bk-ledger">
-      <div class="bk-panel-head"><b>سجل العمليات</b><small>${st.rows.length} سجل</small></div>
-      <div class="bk-thead"><span>البيان</span><span>المبلغ</span><span>الرصيد</span></div>
+    <section class="ls-ledger">
+      <header class="ls-ledger-head"><div><span>04 / التفاصيل</span><h2>سجل الحركات المالية</h2></div><b>${st.rows.length} <small>عملية</small></b></header>
+      <div class="ls-ledger-columns"><span>تفاصيل العملية</span><span>قيمة الحركة</span><span>الرصيد</span></div>
       ${ledger}
-    </div>
-    <div class="bk-dock"><button type="button" class="bk-ghost" id="st-back">تغيير المعايير</button><button type="button" class="bk-cta" id="st-pdf">${icon("download")} تصدير PDF</button></div>
+      ${!st.rows.length ? "" : `<div class="ls-ledger-end">نهاية سجل الحركات <span>${st.rows.length} سجل</span></div>`}
+    </section>
+    <div class="ls-actions"><button type="button" class="ls-back" id="st-back">${icon("sliders")} تعديل المعايير</button><button type="button" class="ls-submit" id="st-pdf">${icon("download")} تصدير PDF</button></div>
+    <footer class="ls-footnote"><span>MASROOFI FINANCIAL</span><span>تم إنشاء الكشف من بيانات التطبيق</span></footer>
   </section>`;
 }
 function viewStatementPage() {
   const range = stmtPreviewRange || null;
-  return `<div class="bk-wrap">${range ? statementPreviewHtml(range) : statementFormHtml()}</div>`;
+  return `<div class="ls-wrap">${range ? statementPreviewHtml(range) : statementFormHtml()}</div>`;
 }
 function drawStatementForm(error = "") { stmtPreviewRange = null; render(); }
 function drawStatementPreview(range) { stmtPreviewRange = range; render(); }
@@ -1727,37 +1757,49 @@ function reportBlocksWebHtml(blocks) {
     return "";
   }).join("");
 }
+const REPORT_ICONS = { income: "trending-up", expenses: "trending-down", performance: "chart-no-axes-combined", accounts: "landmark", transfers: "repeat" };
+const repKeys = () => (repState.mode === "full" ? REPORT_SECTIONS : REPORT_SECTIONS.filter((k) => repState.picked.includes(k)));
+const repButtonLabel = (keys) => (!keys.length ? "اختر قسماً للتصدير" : keys.length === REPORT_SECTIONS.length ? "تصدير التقرير الشامل PDF" : keys.length === 1 ? `تصدير ${REPORT_OPTIONS.find((o) => o[0] === keys[0])[1]} PDF` : `تصدير الأقسام المحددة (${keys.length}) PDF`);
 function reportPageHtml() {
-  const o = repState, range = periodRange(o.period, { from: o.from, to: o.to }), valid = rangeIsValid(range), rep = valid ? buildReport(o.type, o.account, range) : null;
-  const typeTabs = REPORT_OPTIONS.map(([k, l]) => `<button type="button" class="bk-chip" data-rep-type="${k}" aria-pressed="${o.type === k}">${l}</button>`).join("");
-  const kpis = rep ? rep.kpis : [];
-  return `<section class="bk-page bk-reports">
-    <p class="bk-lead">اختر نوع التقرير والفترة والحساب، واطّلع على الأرقام الرئيسية، ثم صدّره PDF.</p>
-    <nav class="bk-tabs" aria-label="نوع التقرير">${typeTabs}</nav>
-    <div class="bk-panel">
-      <div class="bk-form">
-        <div class="bk-field"><span>الفترة</span><div class="bk-chips" role="group" aria-label="الفترة">${bkPeriodChips("data-rep-period", o.period)}</div></div>
-        ${o.period === "custom" ? bkDates("rep", o) : ""}
-        <label class="bk-field"><span>الحساب</span><select id="rep-account" class="bk-select">${accountOptions(o.account)}</select></label>
-        ${o.period === "custom" && !valid ? `<p class="st-error" role="alert">اختر تاريخ بداية ونهاية صحيحين.</p>` : ""}
-      </div>
+  const o = repState, range = periodRange(o.period, { from: o.from, to: o.to }), valid = rangeIsValid(range);
+  const full = valid ? buildFullReport(o.account, range) : null, custom = o.mode === "custom", keys = repKeys();
+  const figure = (label, v, cls = "") => `<div class="${cls}"><dt>${label}</dt><dd><span class="num" dir="ltr">${formatAmount(v)}</span> <small>${CURRENCY}</small></dd></div>`;
+  let body = `<p class="bk-empty bk-panel">اختر تاريخ بداية ونهاية صحيحين لعرض التقرير.</p>`;
+  if (full) {
+    const [inc, exp, , accs] = full.sections, income = inc.kpis[0].v, spent = exp.kpis[0].v, net = round2(income - spent);
+    const ratio = income > 0 ? Math.min(100, Math.round((spent / income) * 100)) : spent > 0 ? 100 : 0;
+    body = `<div class="rp-hero">
+      <header><h2>البيان المالي</h2><span class="num" dir="ltr">${esc(range.start)} / ${esc(range.end)}</span></header>
+      <p><span>${net >= 0 ? "صافي الفائض" : "صافي العجز"}</span><strong><span class="num" dir="ltr">${formatAmount(Math.abs(net))}</span> <small>${CURRENCY}</small></strong></p>
+      <div class="rp-meter" role="img" aria-label="المصروفات ${ratio}% من الدخل"><i style="width:${ratio}%"></i></div>
+      <dl>${figure("الدخل", income)}${figure("المصروفات", spent)}${figure("الأرصدة الختامية", accs.kpis[0].v, "is-wide")}</dl>
     </div>
-    ${rep ? `
-      <div class="bk-panel bk-summary">
-        <div class="bk-sum-main"><span class="bk-sum-title">${esc(rep.title)}</span><small>${esc(rangeLabel(range))}</small>${kpis[0] ? `<strong>${kpiUi(kpis[0])}</strong>` : ""}</div>
-        <dl class="bk-sum-grid">${kpis.slice(1, 5).map((k) => `<div><dt>${esc(k.l)}</dt><dd class="num">${kpiUi(k)}</dd></div>`).join("")}</dl>
-      </div>
-      ${bkChart(rep.blocks, "مقارنة الفترات")}
-      <div class="bk-blocks">${reportBlocksWebHtml(rep.blocks.slice(2))}</div>
-      <div class="bk-dock"><button type="button" class="bk-cta" id="rep-pdf">${icon("download")} تصدير التقرير PDF</button></div>` : `<p class="bk-empty bk-panel">اختر فترة صحيحة لعرض التقرير.</p>`}
+    <h2 class="rp-title">محتوى التقرير</h2>
+    <div class="rp-mode" role="group" aria-label="محتوى التقرير">${[["full", "تقرير شامل"], ["custom", "أقسام محددة"]].map(([k, l]) => `<button type="button" data-rep-mode="${k}" aria-pressed="${o.mode === k}">${l}</button>`).join("")}</div>
+    <p class="rp-hint">${custom ? "حدّد قسماً أو أكثر ليُصدَّر في ملف واحد." : "يتضمن الملف الأقسام الخمسة كاملة."}</p>
+    <ul class="rp-list">${full.sections.map((s) => `<li>
+      <div class="rp-row">${custom ? `<input type="checkbox" data-rep-pick="${s.key}" aria-label="${esc(s.title)}"${o.picked.includes(s.key) ? " checked" : ""}>` : ""}
+        <button type="button" class="rp-open" data-rep-open="${s.key}" aria-expanded="${o.open === s.key}"><i class="rp-icon">${icon(REPORT_ICONS[s.key])}</i><span><b>${esc(s.title)}</b><small>${esc(s.kpis[0].l)}: ${kpiUi(s.kpis[0])}</small></span><em>${icon("chevron-left")}</em></button></div>
+      ${o.open === s.key ? `<div class="rp-detail"><dl class="bk-kv bk-panel">${s.kpis.slice(1).map((k) => `<div><dt>${esc(k.l)}</dt><dd class="num">${kpiUi(k)}</dd></div>`).join("")}</dl>${reportBlocksWebHtml(s.blocks.slice(1))}</div>` : ""}
+    </li>`).join("")}</ul>
+    <div class="bk-dock"><button type="button" class="bk-cta" id="rep-pdf"${keys.length ? "" : " disabled"}>${icon("download")} <span>${repButtonLabel(keys)}</span></button></div>`;
+  }
+  return `<section class="bk-page rp">
+    <div class="rp-filters">
+      <label class="bk-field"><span>الفترة</span><select id="rep-period" class="bk-select">${PERIOD_OPTIONS.map(([k, l]) => `<option value="${k}"${o.period === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+      <label class="bk-field"><span>الحساب</span><select id="rep-account" class="bk-select">${accountOptions(o.account)}</select></label>
+    </div>
+    ${o.period === "custom" ? bkDates("rep", o) : ""}
+        ${body}
   </section>`;
 }
 
 function exportReportPdf(btn) {
-  const o = repState, range = periodRange(o.period, { from: o.from, to: o.to });
+  const o = repState, keys = repKeys(), range = periodRange(o.period, { from: o.from, to: o.to });
   if (!rangeIsValid(range)) return toast("اختر فترة صحيحة أولاً");
-  const rep = buildReport(o.type, o.account, range);
-  exportPdf({ title: rep.title, fileName: `Masroofi_Financial_Report_${rep.slug}_${periodSlug(range)}.pdf`, blocks: rep.blocks, btn });
+  if (!keys.length) return;
+  const rep = keys.length === 1 ? buildReport(keys[0], o.account, range) : buildFullReport(o.account, range, keys);
+  exportPdf({ title: rep.title, fileName: `Masroofi_Financial_Report_${rep.slug}_${periodSlug(range)}.pdf`, blocks: rep.blocks, btn, report: rep.slug === "full" ? rep : null });
 }
 
 /* ===================== محرك PDF ===================== */
@@ -1765,7 +1807,7 @@ function exportReportPdf(btn) {
 // ثم تُحفظ كصورة JPEG داخل ملف PDF. لا تعتمد على window.print، فهي غير موثوقة داخل WebView.
 const PDF = { W: 794, H: 1123, S: 2, X0: 40, X1: 754, TOP: 112, BOTTOM: 1040 };
 const PDF_FONT = '"IBM Plex Sans Arabic","Noto Naskh Arabic","Noto Sans Arabic","Segoe UI",Tahoma,Arial,"DejaVu Sans",sans-serif';
-const PDF_INK = "#1d2a24", PDF_MUTED = "#5f6d65", PDF_ACCENT = "#1f6b52", PDF_LINE = "#cfc8b6", PDF_HEAD = "#e6ede8", PDF_ZEBRA = "#f5f7f3", PDF_TILE = "#f7f5ef";
+const PDF_INK = "#1d1a18", PDF_MUTED = "#68615c", PDF_ACCENT = "#c2480f", PDF_LINE = "#ece5df", PDF_HEAD = "#f3ede8", PDF_ZEBRA = "#faf8f6", PDF_TILE = "#faf8f6", PDF_ON_ACCENT = "#faf8f6";
 const pdfFont = (w, px) => `${w} ${px}px ${PDF_FONT}`;
 let pdfMeasureCtx = null;
 // يقسم النص على أسطر بحسب عرض المساحة. الكلمة الأطول من العرض تُكسر على الحروف فقط عند الضرورة.
@@ -1790,7 +1832,35 @@ function pdfWrap(text, maxW, font) {
   return lines;
 }
 // ترتيب الأعمدة من اليمين إلى اليسار (لغة RTL). كل عمود يحاذي نصه إلى يمينه أو مركزه.
-function layoutPdf(blocks) {
+const PDF_PLAIN = { ink: PDF_INK, accent: PDF_ACCENT, line: PDF_LINE, head: PDF_HEAD, headInk: PDF_INK, total: PDF_HEAD, zebra: PDF_ZEBRA, tile: PDF_TILE };
+const PDF_OFFICIAL = { ...PDF_PLAIN, head: PDF_ACCENT, headInk: PDF_ON_ACCENT };
+// غلاف التقرير الشامل: البيانات والملخص التنفيذي والمحتويات، ثم قسم مرقّم في صفحة جديدة لكل تقرير
+function layoutOfficial(rep) {
+  const T = PDF_OFFICIAL, L = PDF.X0, R = PDF.X1, W = R - L, blocks = [];
+  rep.sections.forEach((x, i) => blocks.push({ t: "section", n: i + 1, text: x.title }, { t: "strip", items: kvItemsOf(x.kpis) }, ...x.blocks.slice(1)));
+  const starts = [], body = layoutPdf(blocks, T, starts), cover = [];
+  const text = (str, x, y, w, px, c = T.ink, a = "right", d = "rtl", fam = "") => cover.push({ op: "text", s: str, x, y, f: fam ? `${w} ${px}px ${fam}` : pdfFont(w, px), c, a, d });
+  const line = (y, c = T.line, lw = 0.7) => cover.push({ op: "line", x1: L, y1: y, x2: R, y2: y, c, lw });
+  const title = (str, y) => { text(str, R, y, 700, 16, T.accent); line(y + 17, T.ink, 1.2); };
+  const row = (label, value, y, strong) => {
+    if (strong) cover.push({ op: "rect", x: L, y: y - 15, w: W, h: 30, c: T.total });
+    text(label, R - 10, y, strong ? 700 : 400, 12); text(value, L + 10, y, 700, 12.5, T.ink, "left", isNumericText(value) ? "ltr" : "rtl"); line(y + 15);
+  };
+  cover.push({ op: "rect", x: 0, y: 0, w: PDF.W, h: 250, c: T.head });
+  text("مصروفي", R, 55, 700, 22, PDF_ON_ACCENT); text("MASROOFI", L, 55, 700, 12, PDF_ON_ACCENT, "left", "ltr");
+  text(rep.title, R, 138, 700, 36, PDF_ON_ACCENT, "right", "rtl", '"El Messiri",' + PDF_FONT);
+  text(rep.blocks[0].items[0][1], R, 190, 500, 14, PDF_ON_ACCENT);
+  text(rep.ref, L, 220, 600, 11, PDF_ON_ACCENT, "left", "ltr");
+  rep.blocks[0].items.forEach(([k, v], i) => row(k, v, 295 + i * 30));
+  title("الملخص التنفيذي", 448);
+  kvItemsOf(rep.kpis).forEach(([k, v], i) => row(k, v, 482 + i * 30, i === 0));
+  title("محتويات التقرير", 672);
+  rep.sections.forEach((x, i) => row(`${i + 1}.  ${x.title}`, `صفحة ${starts[i] + 2}`, 706 + i * 30));
+  pdfWrap("أُعدّ هذا التقرير آلياً من البيانات المسجّلة في تطبيق مصروفي للفترة والحسابات المبيّنة أعلاه.", W, pdfFont(400, 10.5))
+    .forEach((ln, i) => text(ln, R, 900 + i * 18, 400, 10.5, PDF_MUTED));
+  return [cover, ...body];
+}
+function layoutPdf(blocks, T = PDF_PLAIN, starts = []) {
   const pages = [];
   let ops = null, y = 0;
   const openPage = () => { ops = []; pages.push(ops); y = PDF.TOP; };
@@ -1798,10 +1868,34 @@ function layoutPdf(blocks) {
   const W = PDF.X1 - PDF.X0;
   openPage();
   for (const b of blocks) {
-    if (b.t === "h") {
+    if (b.t === "page") {
+      if (y > PDF.TOP) openPage();
+    } else if (b.t === "section") {
+      if (y > PDF.TOP) openPage();
+      starts.push(pages.length - 1);
+      ops.push({ op: "rect", x: PDF.X1 - 34, y, w: 34, h: 34, c: T.head });
+      ops.push({ op: "text", s: String(b.n), x: PDF.X1 - 17, y: y + 18, f: pdfFont(700, 16), c: PDF_ON_ACCENT, a: "center", d: "ltr" });
+      ops.push({ op: "text", s: b.text, x: PDF.X1 - 46, y: y + 18, f: pdfFont(700, 20), c: T.ink, a: "right", d: "rtl" });
+      ops.push({ op: "line", x1: PDF.X0, y1: y + 44, x2: PDF.X1, y2: y + 44, c: T.ink, lw: 1.2 });
+      y += 60;
+    } else if (b.t === "strip") {
+      // المؤشرات في أعمدة متساوية، ثلاثة في الصف كحد أقصى
+      for (let i = 0; i < b.items.length; i += 3) {
+        const group = b.items.slice(i, i + 3), w = W / group.length;
+        ops.push({ op: "rect", x: PDF.X0, y, w: W, h: 56, c: T.tile });
+        group.forEach(([label, value], j) => {
+          const x = PDF.X1 - j * w - 12;
+          ops.push({ op: "text", s: label, x, y: y + 17, f: pdfFont(400, 10), c: PDF_MUTED, a: "right", d: "rtl" });
+          ops.push({ op: "text", s: value, x, y: y + 39, f: pdfFont(700, 15), c: T.ink, a: "right", d: isNumericText(value) ? "ltr" : "rtl" });
+        });
+        ops.push({ op: "line", x1: PDF.X0, y1: y + 56, x2: PDF.X1, y2: y + 56, c: T.line, lw: 0.8 });
+        y += 56;
+      }
+      y += 18;
+    } else if (b.t === "h") {
       ensure(40);
-      ops.push({ op: "text", s: b.text, x: PDF.X1, y: y + 12, f: pdfFont(700, 14), c: PDF_ACCENT, a: "right", d: "rtl" });
-      ops.push({ op: "line", x1: PDF.X0, y1: y + 24, x2: PDF.X1, y2: y + 24, c: PDF_LINE, lw: 0.8 });
+      ops.push({ op: "text", s: b.text, x: PDF.X1, y: y + 12, f: pdfFont(700, 14), c: T.accent, a: "right", d: "rtl" });
+      ops.push({ op: "line", x1: PDF.X0, y1: y + 24, x2: PDF.X1, y2: y + 24, c: T.line, lw: 0.8 });
       y += 34;
     } else if (b.t === "p") {
       const font = pdfFont(400, 11.5), lines = pdfWrap(b.text, W, font);
@@ -1816,7 +1910,7 @@ function layoutPdf(blocks) {
       ensure(rows * (tileH + gap));
       b.items.forEach(([label, value], i) => {
         const r = Math.floor(i / 2), col = i % 2, x1 = PDF.X1 - col * (tileW + gap), x0 = x1 - tileW, ty = y + r * (tileH + gap);
-        ops.push({ op: "rect", x: x0, y: ty, w: tileW, h: tileH, c: PDF_TILE });
+        ops.push({ op: "rect", x: x0, y: ty, w: tileW, h: tileH, c: T.tile });
         ops.push({ op: "text", s: label, x: x1 - 10, y: ty + 13, f: pdfFont(400, 10), c: PDF_MUTED, a: "right", d: "rtl" });
         ops.push({ op: "text", s: value, x: x1 - 10, y: ty + 32, f: pdfFont(700, 13), c: PDF_INK, a: "right", d: isNumericText(value) ? "ltr" : "rtl" });
       });
@@ -1830,8 +1924,8 @@ function layoutPdf(blocks) {
       const headH = Math.max(24, Math.max(...headLines.map((l) => l.length)) * 13 + 10);
       const drawHeader = () => {
         if (y + headH + 40 > PDF.BOTTOM) openPage();
-        ops.push({ op: "rect", x: PDF.X0, y, w: W, h: headH, c: PDF_HEAD });
-        xs.forEach(({ r }, i) => headLines[i].forEach((ln, j) => ops.push({ op: "text", s: ln, x: r - padX, y: y + 5 + 6.5 + j * 13, f: headFont, c: PDF_INK, a: "right", d: "rtl" })));
+        ops.push({ op: "rect", x: PDF.X0, y, w: W, h: headH, c: T.head });
+        xs.forEach(({ r }, i) => headLines[i].forEach((ln, j) => ops.push({ op: "text", s: ln, x: r - padX, y: y + 5 + 6.5 + j * 13, f: headFont, c: T.headInk, a: "right", d: "rtl" })));
         y += headH;
       };
       const emit = (cells, opts = {}) => {
@@ -1839,10 +1933,10 @@ function layoutPdf(blocks) {
         const wrapped = xs.map(({ w, c }, i) => pdfWrap(cells[i] ?? "", w - padX * 2, font));
         const h = Math.max(22, Math.max(...wrapped.map((l) => l.length)) * lh + padY * 2);
         if (y + h > PDF.BOTTOM) { openPage(); drawHeader(); }
-        if (opts.bold) ops.push({ op: "rect", x: PDF.X0, y, w: W, h, c: PDF_HEAD });
-        else if (opts.zebra) ops.push({ op: "rect", x: PDF.X0, y, w: W, h, c: PDF_ZEBRA });
+        if (opts.bold) ops.push({ op: "rect", x: PDF.X0, y, w: W, h, c: T.total });
+        else if (opts.zebra) ops.push({ op: "rect", x: PDF.X0, y, w: W, h, c: T.zebra });
         xs.forEach(({ r, c }, i) => wrapped[i].forEach((ln, j) => ops.push({ op: "text", s: ln, x: r - padX, y: y + padY + lh / 2 + j * lh, f: font, c: PDF_INK, a: "right", d: c.num ? "ltr" : "rtl" })));
-        ops.push({ op: "line", x1: PDF.X0, y1: y + h, x2: PDF.X1, y2: y + h, c: PDF_LINE, lw: 0.5 });
+        ops.push({ op: "line", x1: PDF.X0, y1: y + h, x2: PDF.X1, y2: y + h, c: T.line, lw: 0.5 });
         y += h;
       };
       drawHeader();
@@ -1858,6 +1952,12 @@ function layoutPdf(blocks) {
 }
 function pdfChromeOps(meta, no, count) {
   const L = PDF.X0, R = PDF.X1, C = PDF.W / 2;
+  if (meta.ref) {
+    const t = (str, x, y, a, d = "rtl") => ({ op: "text", s: str, x, y, f: pdfFont(400, 10), c: PDF_MUTED, a, d });
+    const rule = (y) => ({ op: "line", x1: L, y1: y, x2: R, y2: y, c: PDF_OFFICIAL.line, lw: 0.8 });
+    const foot = [rule(1056), t("مصروفي", R, 1076, "right"), t(`صفحة ${no} من ${count}`, C, 1076, "center"), t(meta.ref, L, 1076, "left", "ltr")];
+    return no === 1 ? foot : [t(meta.title, R, 55, "right"), t(`تاريخ الإصدار ${meta.stamp}`, L, 55, "left"), rule(80), ...foot];
+  }
   return [
     { op: "text", s: "مصروفي", x: R, y: 30, f: pdfFont(700, 17), c: PDF_ACCENT, a: "right", d: "rtl" },
     { op: "text", s: "MASROOFI", x: L, y: 30, f: pdfFont(700, 12), c: PDF_INK, a: "left", d: "ltr" },
@@ -1922,15 +2022,19 @@ function buildPdfFile(jpegs, meta) {
 }
 let pdfBusy = false;
 // يمنع الضغط المتكرر، ويعرض حالة التحميل، ثم يفتح المعاينة
-async function exportPdf({ title, fileName, blocks, btn }) {
+async function exportPdf({ title, fileName, blocks, btn, report }) {
   if (pdfBusy) return;
   pdfBusy = true;
-  const label = btn ? btn.textContent : "";
+  const label = btn ? btn.innerHTML : "";
   if (btn) { btn.disabled = true; btn.textContent = "جارٍ إنشاء PDF…"; }
   try {
     try { await document.fonts.load(pdfFont(400, 12)); await document.fonts.load(pdfFont(700, 12)); } catch {}
     const meta = { title, stamp: nowStamp() };
-    const pages = layoutPdf(blocks);
+    if (report) {
+      try { await document.fonts.load('700 36px "El Messiri"', "التقرير"); } catch {}
+      report.ref = meta.ref = `MSR-${meta.stamp.replace(/\D/g, "")}`;
+    }
+    const pages = report ? layoutOfficial(report) : layoutPdf(blocks);
     const jpegs = await renderPdfPages(pages, meta);
     openPdfPreview({ title, fileName, pdf: buildPdfFile(jpegs, meta), jpegs });
   } catch (e) {
@@ -1938,7 +2042,7 @@ async function exportPdf({ title, fileName, blocks, btn }) {
     toast("تعذّر إنشاء ملف PDF. حاول مرة أخرى.");
   } finally {
     pdfBusy = false;
-    if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = label; }
+    if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = label; }
   }
 }
 function saveBlob(name, blob) {
@@ -1991,8 +2095,13 @@ function bindView(r) {
   const stShow=$("#st-show"); if(stShow) stShow.onclick=()=>{const r=periodRange(stmtOpts.period,{from:stmtOpts.from,to:stmtOpts.to}); if(!rangeIsValid(r)){toast("اختر تاريخ بداية ونهاية صحيحين");return;} stmtPreviewRange=r;render();};
   const stBack=$("#st-back"); if(stBack) stBack.onclick=()=>{stmtPreviewRange=null;render();};
   const stPdf=$("#st-pdf"); if(stPdf) stPdf.onclick=()=>{const st=buildStatement(stmtOpts.account,stmtPreviewRange,stmtOpts.type);exportPdf({title:"كشف الحساب",fileName:`Masroofi_Account_Statement_${periodSlug(stmtPreviewRange)}.pdf`,blocks:statementBlocks(st),btn:stPdf});};
-  view.querySelectorAll("[data-rep-type]").forEach((b) => (b.onclick = () => { repState.type = b.dataset.repType; render(); }));
-  view.querySelectorAll("[data-rep-period]").forEach((b) => (b.onclick = () => { repState.period = b.dataset.repPeriod; if (repState.period === "custom") customDefaults(repState); render(); }));
+  view.querySelectorAll("[data-rep-mode]").forEach((b) => (b.onclick = () => { repState.mode = b.dataset.repMode; render(); }));
+  view.querySelectorAll("[data-rep-open]").forEach((b) => (b.onclick = () => { repState.open = repState.open === b.dataset.repOpen ? "" : b.dataset.repOpen; render(); }));
+  view.querySelectorAll("[data-rep-pick]").forEach((c) => (c.onchange = () => {
+    repState.picked = [...view.querySelectorAll("[data-rep-pick]:checked")].map((x) => x.dataset.repPick);
+    const btn = $("#rep-pdf"), keys = repKeys(); btn.disabled = !keys.length; btn.querySelector("span").textContent = repButtonLabel(keys);
+  }));
+  const repPeriod = $("#rep-period"); if (repPeriod) repPeriod.onchange = () => { repState.period = repPeriod.value; if (repState.period === "custom") customDefaults(repState); render(); };
   const repAccount = $("#rep-account"); if (repAccount) repAccount.onchange = () => { repState.account = repAccount.value; render(); };
   bindDateInputs(view, "rep", repState, () => render());
   const repPdf = $("#rep-pdf"); if (repPdf) repPdf.onclick = () => exportReportPdf(repPdf);
