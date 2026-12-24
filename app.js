@@ -394,6 +394,7 @@ const PAGE_TITLES = {
   "/more-profile": "ملفي", "/more-accounts": "الحسابات", "/more-budget": "الميزانية", "/more-categories": "الفئات", "/more-theme": "المظهر",
   "/more-currency": "عملتي", "/more-prefs": "خصّص رئيستك", "/more-backup": "نسخة احتياطية", "/more-restore": "استعادة نسخة",
   "/more-csv": "تصدير العمليات", "/more-reset": "مسح كل البيانات", "/more-data": "بياناتي",
+  "/statement": "كشف الحساب", "/report-center": "التقارير",
 };
 function setTopbar() {
   const bar = $(".topbar"); if (bar) bar.innerHTML = "";
@@ -425,16 +426,17 @@ async function render() {
   const tabs = [["/app", "الرئيسية", "home"], ["/history", "العمليات", "list"], ["/reports", "التحليل", "chart-no-axes-combined"], ["/more", "المزيد", "ellipsis"]];
   $(".shell").classList.toggle("is-home", !r.path.startsWith("/more") && (r.path === "/app" || !["/accounts", "/reports", "/budget", "/more-budget", "/more-categories", "/history", "/more", "/settings", "/entry"].includes(r.path)));
   $(".shell").classList.toggle("is-operations", r.path === "/history");
-  $(".shell").classList.toggle("no-topbar", (["/reports", "/more", "/entry"].includes(r.path) || r.path.startsWith("/more-")));
+  $(".shell").classList.toggle("no-topbar", (["/reports", "/report-center", "/statement", "/more", "/entry"].includes(r.path) || r.path.startsWith("/more-")));
+  $(".shell").classList.toggle("is-plain-page", ["/statement", "/report-center"].includes(r.path));
   setTopbar(r.path);
-  $("#tabs").innerHTML = tabs.map(([to, l, i]) => `<li><a href="#${to}" ${r.path === to || (to === "/more" && r.path.startsWith("/more-")) ? 'aria-current="page"' : ""}><span>${icon(i)}</span>${l}</a></li>`).join("");
+  $("#tabs").innerHTML = tabs.map(([to, l, i]) => `<li><a href="#${to}" ${r.path === to || (to === "/reports" && r.path === "/report-center") || (to === "/more" && r.path.startsWith("/more-")) ? 'aria-current="page"' : ""}><span>${icon(i)}</span>${l}</a></li>`).join("");
   if (r.path === "/customize") { location.replace("#/more-prefs"); return; }
   const view = $("#view");
   try {
     await dataSetup();
     await applyFixedIncome();
     if (r.path === "/entry") { await renderEntry(token); if (token === renderToken) scrollToTopIfNewPage(r.path); return; }
-    const html = r.path.startsWith("/more-") ? await viewMoreSub(r.path) : r.path === "/accounts" ? await viewAccounts() : r.path === "/reports" ? await viewReports(r.month) : r.path === "/budget" ? await viewBudget("all", r.month) : r.path === "/more-budget" ? await viewBudget("limits") : r.path === "/more-categories" ? await viewBudget("categories") : r.path === "/history" ? await viewOperations() : r.path === "/more" ? viewMore() : r.path === "/settings" ? viewSettings() : await viewHome();
+    const html = r.path.startsWith("/more-") ? await viewMoreSub(r.path) : r.path === "/accounts" ? await viewAccounts() : r.path === "/reports" ? await viewReports(r.month) : r.path === "/statement" ? viewStatementPage() : r.path === "/report-center" ? reportPageHtml() : r.path === "/budget" ? await viewBudget("all", r.month) : r.path === "/more-budget" ? await viewBudget("limits") : r.path === "/more-categories" ? await viewBudget("categories") : r.path === "/history" ? await viewOperations() : r.path === "/more" ? viewMore() : r.path === "/settings" ? viewSettings() : await viewHome();
     if (token !== renderToken) return;
     view.innerHTML = html;
     scrollToTopIfNewPage(r.path);
@@ -588,7 +590,7 @@ async function viewOperations() {
   const catName = (id) => (catById.get(id) || {}).name || "عملية";
   const days = groupByDay(txs);
   const today = toDateString(new Date());
-  let h = `<div class="ops-heading"><div><h1 class="page-title">سجل عملياتك</h1><p class="muted">${opsPeriodLabel()}</p></div></div>`;
+  let h = `<div class="ops-heading"><div><h1 class="page-title">سجل عملياتك</h1><p class="muted">${opsPeriodLabel()}</p></div><button type="button" class="btn outline small" id="ops-statement">كشف الحساب</button></div>`;
   h += `<div class="ops-period" role="group" aria-label="الفترة">${[["week", "آخر 7 أيام"], ["month", "هذا الشهر"], ["day", "يوم محدد"]].map(([k, l]) => `<button type="button" data-op-period="${k}" aria-pressed="${opsPeriod === k}">${l}</button>`).join("")}</div>`;
   if (opsPeriod === "day") h += `<div class="ops-dayrow"><button type="button" class="close-btn" data-op-step="-1" aria-label="اليوم السابق">›</button><button type="button" class="ops-datebtn" id="ops-date-btn" aria-label="اختر اليوم">${icon("calendar")}<span>${opsPeriodLabel()}</span></button><button type="button" class="close-btn" data-op-step="1" aria-label="اليوم التالي" ${opsDay >= today ? "disabled" : ""}>‹</button></div>`;
   h += `<dl class="ops-summary">${[["الصرف", formatAmount(spentOf(txs))], ["الدخل", formatAmount(incomeOf(txs))], ["العمليات", txs.length]].map(([l, v]) => `<div><dt>${l}</dt><dd class="num" dir="ltr">${v}</dd></div>`).join("")}</dl>`;
@@ -853,7 +855,7 @@ function bindHome() {
 function moreRow(href, iconName, title, description, cls = "") {
   return `<a class="more-row ${cls}" href="#${href}"><span class="more-icon">${icon(iconName)}</span><span class="more-copy"><b>${title}</b><small>${description}</small></span><span class="more-arrow">${icon("chevron-left")}</span></a>`;
 }
-const APP_VERSION = 218;
+const APP_VERSION = 229;
 const LAST_BACKUP_KEY = "masroofi-last-backup";
 function downloadFile(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -1232,6 +1234,7 @@ async function viewReports(monthParam) {
   const transferCount = allMonthTxs.filter((t) => t.kind === "transfer").length;
   const stats = [["المتوسط اليومي", dailyAverage(spent, month)], ["أكبر مصروف", largest], ["الدخل", income], [balance < 0 ? "صرفت فوق دخلك" : "المتبقي من الدخل", Math.abs(balance)], ["عدد العمليات", monthOperations], ["التحويلات", transferCount]];
   let h = monthBar(month, "/reports");
+  h += `<button type="button" class="reports-entry-card" id="open-report-center"><span class="reports-entry-icon">${icon("file-chart-column")}</span><span class="reports-entry-copy"><b>التقارير</b><small>تقارير الدخل والمصروفات والأداء والحسابات</small></span><span class="reports-entry-arrow">${icon("arrow-left")}</span></button>`;
   h += `<section class="hero" aria-label="ملخص الشهر"><p class="lbl">صرفت في ${month === currentMonth() ? "هذا الشهر" : monthLabel(month)}</p><p class="big"><b class="num" dir="ltr">${formatAmount(spent)}</b><span>${CURRENCY}</span></p><p class="sub">${change === null ? "لا توجد مصاريف في الشهر السابق للمقارنة." : change === 0 ? "مثل الشهر السابق تماماً." : `${change > 0 ? "↗ أكثر من" : "↘ أقل من"} الشهر السابق بنسبة <span dir="ltr">${Math.abs(change)}%</span>`}</p></section>`;
   h += `<section style="margin-top:1rem" aria-label="أرقام الشهر"><dl class="stat-grid" style="margin-top:0">${stats.map(([l, v], i) => `<div class="stat"><dt>${l}</dt><dd class="num"><span dir="ltr">${i >= 4 ? v : formatAmount(v)}</span>${i >= 4 ? "" : ` <small class="muted">${CURRENCY}</small>`}</dd></div>`).join("")}</dl></section>`;
   const am = analysisModel({ expenses, spentBy, incomeBy, month });
@@ -1251,6 +1254,717 @@ async function viewReports(monthParam) {
   return h;
 }
 
+/* ===================== كشف الحساب والتقارير وتصدير PDF ===================== */
+// هذه الوظائف تقرأ من `db` مباشرة (مصدر البيانات الوحيد) ولا تكتب فيه أبداً.
+const WEEK_START_DAY = 6; // السبت أول أيام الأسبوع، وهو المعتاد في دول الخليج
+const PERIOD_OPTIONS = [["today", "اليوم"], ["week", "هذا الأسبوع"], ["month", "هذا الشهر"], ["prev_month", "الشهر السابق"], ["year", "هذه السنة"], ["custom", "فترة مخصصة"]];
+const TYPE_OPTIONS = [["all", "جميع العمليات"], ["income", "الدخل فقط"], ["expense", "المصروفات فقط"], ["transfer", "التحويلات فقط"]];
+const REPORT_OPTIONS = [["income", "الدخل"], ["expenses", "المصروفات"], ["performance", "الأداء المالي"], ["accounts", "الحسابات"], ["transfers", "التحويلات"]];
+const DAY_MS = 86400000;
+const dayNum = (s) => { const [y, m, d] = s.split("-").map(Number); return Math.round(Date.UTC(y, m - 1, d) / DAY_MS); };
+const dayStr = (n) => new Date(n * DAY_MS).toISOString().slice(0, 10);
+const daySpan = (a, b) => dayNum(b) - dayNum(a) + 1;
+const nextDay = (s) => dayStr(dayNum(s) + 1);
+const isDateStr = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && toDateString(parseDate(s)) === s;
+const rangeIsValid = (r) => !!r && isDateStr(r.start) && isDateStr(r.end) && r.start <= r.end;
+const rangeLabel = (r) => `من ${r.start} إلى ${r.end}`;
+const nowStamp = () => { const d = new Date(); return `${toDateString(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const sumAmt = (list) => round2(list.reduce((s, t) => s + (Number(t.amount) || 0), 0));
+const sumMap = (m) => round2([...m.values()].reduce((s, v) => s + v, 0));
+const shareOf = (a, b) => (b > 0 ? `${+((a / b) * 100).toFixed(1)}%` : "—");
+const pdfNum = (v) => Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: DECIMALS, maximumFractionDigits: DECIMALS });
+const isNumericText = (s) => /^[\d\s.,+\-−%]+$/.test(String(s));
+const nameMap = (list) => new Map(list.map((x) => [x.id, x.name]));
+const isAllScope = (accountId) => !accountId || accountId === "all";
+const scopeIds = (accountId) => new Set((isAllScope(accountId) ? db.accounts : db.accounts.filter((a) => a.id === accountId)).map((a) => a.id));
+const kp = (l, v, m = false) => ({ l, v, m });
+const changeText = (cur, prev) => { const c = changePercent(cur, prev); return c === null ? "لا توجد بيانات للمقارنة" : `${c > 0 ? "+" : ""}${c}%`; };
+const changeSentence = (cur, prev) => { const c = changePercent(cur, prev); return c === null ? "لا يمكن حساب نسبة التغير لعدم وجود بيانات في فترة المقارنة." : c > 0 ? `بزيادة ${c}%.` : c < 0 ? `بانخفاض ${-c}%.` : "دون تغير."; };
+
+/* ----- الفترات ----- */
+function periodRange(key, custom = {}) {
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+  let start, end;
+  if (key === "today") { start = end = toDateString(now); }
+  else if (key === "week") { const back = (now.getDay() - WEEK_START_DAY + 7) % 7; start = toDateString(new Date(y, m, d - back)); end = toDateString(new Date(y, m, d - back + 6)); }
+  else if (key === "prev_month") { start = toDateString(new Date(y, m - 1, 1)); end = toDateString(new Date(y, m, 0)); }
+  else if (key === "year") { start = `${y}-01-01`; end = `${y}-12-31`; }
+  else if (key === "custom") { start = custom.from || ""; end = custom.to || ""; }
+  else { start = toDateString(new Date(y, m, 1)); end = toDateString(new Date(y, m + 1, 0)); }
+  return { key, start, end };
+}
+// الفترة المقارنة: الشهر الكامل يُقارن بالشهر السابق، والسنة الكاملة بالسنة السابقة،
+// وغير ذلك تُقارن بفترة بالعدد نفسه من الأيام تنتهي قبل بداية الفترة مباشرة
+function previousRange(r) {
+  const y = +r.start.slice(0, 4), mo = +r.start.slice(5, 7);
+  if (r.start === `${y}-${pad(mo)}-01` && r.end === toDateString(new Date(y, mo, 0)))
+    return { key: "prev", start: toDateString(new Date(y, mo - 2, 1)), end: toDateString(new Date(y, mo - 1, 0)) };
+  if (r.start === `${y}-01-01` && r.end === `${y}-12-31`) return { key: "prev", start: `${y - 1}-01-01`, end: `${y - 1}-12-31` };
+  const n = daySpan(r.start, r.end), end = dayStr(dayNum(r.start) - 1);
+  return { key: "prev", start: dayStr(dayNum(end) - n + 1), end };
+}
+function periodSlug(r) {
+  const mo = r.start.slice(0, 7);
+  return r.start === `${mo}-01` && r.end === toDateString(new Date(+mo.slice(0, 4), +mo.slice(5, 7), 0)) ? mo : `${r.start}_${r.end}`;
+}
+function customDefaults(o) {
+  const n = new Date();
+  if (!o.from) o.from = toDateString(new Date(n.getFullYear(), n.getMonth(), 1));
+  if (!o.to) o.to = toDateString(n);
+}
+
+/* ----- الأرصدة والحركات (مطابقة لمنطق localBalance) ----- */
+// الرصيد عند بداية يوم معين، أي بعد كل العمليات السابقة له
+function balancesAt(dateStr, ids) {
+  const bal = new Map(db.accounts.filter((a) => ids.has(a.id)).map((a) => [a.id, Number(a.opening_balance) || 0]));
+  for (const t of db.transactions) {
+    if (t.occurred_on >= dateStr) continue;
+    const amt = Number(t.amount) || 0;
+    if (bal.has(t.account_id)) bal.set(t.account_id, bal.get(t.account_id) + (t.kind === "income" ? amt : -amt));
+    if (t.to_account_id && bal.has(t.to_account_id)) bal.set(t.to_account_id, bal.get(t.to_account_id) + amt);
+  }
+  for (const k of bal.keys()) bal.set(k, round2(bal.get(k)));
+  return bal;
+}
+// إجماليات كل حساب داخل الفترة. التحويل يُحسب مرة في الصادر ومرة في الوارد لحسابيهما فقط.
+function accountFlows(ids, range) {
+  const f = new Map([...ids].map((id) => [id, { income: 0, expense: 0, tin: 0, tout: 0 }]));
+  for (const t of db.transactions) {
+    if (t.occurred_on < range.start || t.occurred_on > range.end) continue;
+    const amt = Number(t.amount) || 0, src = f.get(t.account_id), dst = t.to_account_id ? f.get(t.to_account_id) : null;
+    if (src) {
+      if (t.kind === "income") src.income += amt;
+      else if (t.kind === "expense") src.expense += amt;
+      else if (t.kind === "transfer") src.tout += amt;
+    }
+    if (dst && t.kind === "transfer") dst.tin += amt;
+  }
+  for (const v of f.values()) for (const k of Object.keys(v)) v[k] = round2(v[k]);
+  return f;
+}
+const sortTxs = (list) => [...list].sort((x, y) => x.occurred_on.localeCompare(y.occurred_on) || String(x.created_at || "").localeCompare(String(y.created_at || "")) || String(x.id).localeCompare(String(y.id)));
+
+/* ----- كشف الحساب ----- */
+function buildStatement(accountId, range, type) {
+  const isAll = isAllScope(accountId), ids = scopeIds(accountId), accs = db.accounts.filter((a) => ids.has(a.id));
+  const accName = nameMap(db.accounts), catName = nameMap(db.categories);
+  const open = balancesAt(range.start, ids), close = balancesAt(nextDay(range.end), ids), flows = accountFlows(ids, range);
+  const openingTotal = sumMap(open), closingTotal = sumMap(close);
+  let run = openingTotal;
+  const rows = [];
+  for (const t of sortTxs(db.transactions.filter((x) => x.occurred_on >= range.start && x.occurred_on <= range.end))) {
+    const amt = Number(t.amount) || 0, inA = ids.has(t.account_id), inB = !!t.to_account_id && ids.has(t.to_account_id);
+    const from = accName.get(t.account_id) || "حساب محذوف", to = accName.get(t.to_account_id) || "حساب محذوف";
+    if (t.kind === "transfer" && (inA || inB)) {
+      if (inA) run -= amt;
+      if (inB) run += amt;
+      rows.push({
+        kind: "transfer", date: t.occurred_on,
+        desc: isAll ? `تحويل من ${from} إلى ${to}` : inA ? `تحويل إلى ${to}` : `تحويل من ${from}`,
+        account: isAll ? "بين حساباتك" : inA ? from : to, category: "تحويل",
+        inAmt: !isAll && inB ? amt : null, outAmt: !isAll && inA ? amt : null, balance: round2(run),
+      });
+    } else if ((t.kind === "income" || t.kind === "expense") && inA) {
+      run += t.kind === "income" ? amt : -amt;
+      const category = catName.get(t.category_id) || "فئة محذوفة";
+      rows.push({
+        kind: t.kind, date: t.occurred_on, desc: String(t.note ?? "").trim() || category, account: from, category,
+        inAmt: t.kind === "income" ? amt : null, outAmt: t.kind === "expense" ? amt : null, balance: round2(run),
+      });
+    }
+  }
+  const shown = rows.filter((r) => type === "all" || r.kind === type).map((r, i) => ({ ...r, no: i + 1 }));
+  let income = 0, expenses = 0, tin = 0, tout = 0;
+  for (const f of flows.values()) { income += f.income; expenses += f.expense; tin += f.tin; tout += f.tout; }
+  const summary = { opening: openingTotal, income: round2(income), expenses: round2(expenses), transfersIn: round2(tin), transfersOut: round2(tout), net: round2(closingTotal - openingTotal), closing: closingTotal };
+  const integrity = round2(run) === closingTotal && round2(openingTotal + income - expenses + tin - tout) === closingTotal;
+  return {
+    isAll, accountId: isAll ? null : accountId, accounts: accs, range, type, summary, rows: shown, totalRows: rows.length, integrity,
+    perAccount: accs.map((a) => ({ id: a.id, name: a.name, kind: a.kind, opening: round2(open.get(a.id)), closing: round2(close.get(a.id)), ...flows.get(a.id) })),
+  };
+}
+function statementNotes(st) {
+  const out = [];
+  if (st.isAll) out.push("التحويلات بين حساباتك لا تُحسب دخلاً أو مصروفاً، وتظهر في الجدول مرة واحدة بدون مبالغ في عمودي الدخل والمصروف.");
+  else out.push("تظهر التحويلات الواردة في عمود الدخل والصادرة في عمود المصروف لبيان أثرها على رصيد الحساب، ولا تُحسب ضمن إجمالي الدخل والمصروفات.");
+  if (st.type !== "all") out.push("الجدول معروض حسب النوع المختار، أما الملخص والأرصدة فتشمل كل حركات الحساب في الفترة.");
+  if (!st.integrity) out.push("تنبيه: الأرصدة المحسوبة لا تتطابق تماماً، راجع البيانات قبل الاعتماد على هذا الكشف.");
+  return out;
+}
+
+/* ----- التقارير ----- */
+function groupTable(list, keyOf, nameFn, total, firstHead) {
+  const g = new Map();
+  for (const t of list) {
+    const k = keyOf(t), x = g.get(k) || { name: nameFn(t), count: 0, amount: 0 };
+    x.count++; x.amount = round2(x.amount + (Number(t.amount) || 0)); g.set(k, x);
+  }
+  const groups = [...g.values()].sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name, "ar"));
+  return tblBlk([{ h: firstHead, w: 330 }, { h: "العمليات", w: 120, num: true }, { h: `المبلغ (${CURRENCY})`, w: 130, num: true }, { h: "النسبة", w: 134, num: true }],
+    groups.map((x) => [x.name, String(x.count), pdfNum(x.amount), shareOf(x.amount, total)]),
+    { total: ["الإجمالي", String(list.length), pdfNum(total), total > 0 ? "100%" : "—"] });
+}
+function bucketMapOf(list, gran) {
+  const m = new Map();
+  for (const t of list) {
+    const k = gran === "day" ? t.occurred_on : t.occurred_on.slice(0, 7), x = m.get(k) || { count: 0, amount: 0 };
+    x.count++; x.amount = round2(x.amount + (Number(t.amount) || 0)); m.set(k, x);
+  }
+  return m;
+}
+const bucketLabel = (k, gran) => (gran === "day" ? k : monthLabel(k));
+function bucketTable(m, gran, what, total) {
+  let run = 0, cnt = 0;
+  const keys = [...m.keys()].sort();
+  const rows = keys.map((k) => { const x = m.get(k); run = round2(run + x.amount); cnt += x.count; return [bucketLabel(k, gran), String(x.count), pdfNum(x.amount), pdfNum(run)]; });
+  return tblBlk([{ h: "الفترة", w: 330 }, { h: "العمليات", w: 120, num: true }, { h: `${what} (${CURRENCY})`, w: 130, num: true }, { h: "التراكمي", w: 134, num: true }],
+    rows, { total: ["الإجمالي", String(cnt), pdfNum(total), ""] });
+}
+function buildReportRaw(type, accountId, range) {
+  const ids = scopeIds(accountId), isAll = isAllScope(accountId), prev = previousRange(range);
+  const accName = nameMap(db.accounts), catName = nameMap(db.categories);
+  const scopeName = isAll ? "جميع الحسابات" : accName.get(accountId) || "حساب محذوف";
+  const within = (r, t) => t.occurred_on >= r.start && t.occurred_on <= r.end;
+  const ofKind = (r, kind) => db.transactions.filter((t) => t.kind === kind && ids.has(t.account_id) && within(r, t));
+  const meta = kvBlk([["الفترة المحددة", rangeLabel(range)], ["فترة المقارنة", rangeLabel(prev)], ["نطاق التقرير", scopeName], ["تاريخ الإصدار", nowStamp()]]);
+  const gran = daySpan(range.start, range.end) <= 62 ? "day" : "month";
+  const todayS = toDateString(new Date()), elapsedEnd = range.end < todayS ? range.end : todayS;
+  const elapsedDays = Math.max(1, elapsedEnd >= range.start ? daySpan(range.start, elapsedEnd) : 1);
+
+  if (type === "income") {
+    const inc = ofKind(range, "income"), total = sumAmt(inc), prevTotal = sumAmt(ofKind(prev, "income"));
+    return {
+      title: "تقرير الدخل", slug: "income",
+      kpis: [kp("إجمالي الدخل", total, true), kp("عدد عمليات الدخل", inc.length), kp("متوسط الدخل للعملية", inc.length ? round2(total / inc.length) : 0, true), kp("مقارنة بالفترة السابقة", changeText(total, prevTotal))],
+      blocks: [
+        meta, headBlk("مصادر الدخل"),
+        groupTable(inc, (t) => t.category_id || "", (t) => catName.get(t.category_id) || "فئة محذوفة", total, "المصدر"),
+        headBlk("الدخل حسب الفترة"), bucketTable(bucketMapOf(inc, gran), gran, "الدخل", total),
+        headBlk("مقارنة بالفترة السابقة"),
+        paraBlk(`بلغ إجمالي الدخل في فترة المقارنة ${pdfNum(prevTotal)} ${CURRENCY}، ${changeSentence(total, prevTotal)}`),
+      ],
+    };
+  }
+
+  if (type === "expenses") {
+    const exp = ofKind(range, "expense"), total = sumAmt(exp), prevTotal = sumAmt(ofKind(prev, "expense"));
+    const largest = exp.reduce((m, t) => Math.max(m, Number(t.amount) || 0), 0);
+    const top = [...exp].sort((a, b) => (Number(b.amount) || 0) - (Number(a.amount) || 0)).slice(0, 10);
+    const blocks = [meta, headBlk("المصروفات حسب التصنيف"),
+      groupTable(exp, (t) => t.category_id || "", (t) => catName.get(t.category_id) || "فئة محذوفة", total, "التصنيف")];
+    blocks.push(headBlk("المصروفات حسب الحساب"), groupTable(exp, (t) => t.account_id, (t) => accName.get(t.account_id) || "حساب محذوف", total, "الحساب"));
+    blocks.push(headBlk("أكبر المصروفات"),
+      tblBlk([{ h: "التاريخ", w: 90 }, { h: "البيان", w: 230 }, { h: "التصنيف", w: 120 }, { h: "الحساب", w: 94 }, { h: `المبلغ (${CURRENCY})`, w: 180, num: true }],
+        top.map((t) => [t.occurred_on, String(t.note ?? "").trim() || catName.get(t.category_id) || "", catName.get(t.category_id) || "فئة محذوفة", accName.get(t.account_id) || "حساب محذوف", pdfNum(t.amount)]),
+        { empty: "لا توجد مصروفات في هذه الفترة" }));
+    blocks.push(headBlk("الصرف حسب الفترة"), bucketTable(bucketMapOf(exp, gran), gran, "المصروف", total));
+    blocks.push(headBlk("المقارنة بالفترة السابقة"), paraBlk(`بلغ إجمالي المصروفات في فترة المقارنة ${pdfNum(prevTotal)} ${CURRENCY}، ${changeSentence(total, prevTotal)}`));
+    blocks.push(paraBlk("متوسط الصرف اليومي = إجمالي المصروفات ÷ عدد الأيام المنقضية في الفترة، ولا تُحسب التحويلات بين الحسابات ضمن المصروفات."));
+    return {
+      title: "تقرير المصروفات", slug: "expenses",
+      kpis: [kp("إجمالي المصروفات", total, true), kp("عدد عمليات الصرف", exp.length), kp("متوسط الصرف اليومي", round2(total / elapsedDays), true), kp("أكبر مصروف", largest, true), kp("مقارنة بالفترة السابقة", changeText(total, prevTotal))],
+      blocks,
+    };
+  }
+
+  if (type === "performance") {
+    const inc = ofKind(range, "income"), exp = ofKind(range, "expense"), pInc = ofKind(prev, "income"), pExp = ofKind(prev, "expense");
+    const totalInc = sumAmt(inc), totalExp = sumAmt(exp), pIncT = sumAmt(pInc), pExpT = sumAmt(pExp);
+    const net = round2(totalInc - totalExp), pNet = round2(pIncT - pExpT);
+    const bi = bucketMapOf(inc, gran), be = bucketMapOf(exp, gran), keys = [...new Set([...bi.keys(), ...be.keys()])].sort();
+    const perfRows = keys.map((k) => {
+      const a = bi.get(k)?.amount || 0, b = be.get(k)?.amount || 0;
+      return [bucketLabel(k, gran), pdfNum(a), pdfNum(b), pdfNum(round2(a - b)), shareOf(b, a)];
+    });
+    return {
+      title: "تقرير الأداء المالي", slug: "performance",
+      kpis: [kp("إجمالي الدخل", totalInc, true), kp("إجمالي المصروفات", totalExp, true), kp(net >= 0 ? "صافي الفائض" : "صافي العجز", Math.abs(net), true), kp("نسبة المصروفات إلى الدخل", shareOf(totalExp, totalInc))],
+      blocks: [
+        meta, headBlk("الأداء حسب الفترة"),
+        tblBlk([{ h: "الفترة", w: 210 }, { h: "الدخل", w: 120, num: true }, { h: "المصروفات", w: 120, num: true }, { h: "الصافي", w: 124, num: true }, { h: "نسبة الصرف", w: 140, num: true }], perfRows,
+          { total: ["الإجمالي", pdfNum(totalInc), pdfNum(totalExp), pdfNum(net), shareOf(totalExp, totalInc)], empty: "لا توجد عمليات في هذه الفترة" }),
+        headBlk("مقارنة الأداء المالي بالفترة السابقة"),
+        tblBlk([{ h: "المؤشر", w: 300 }, { h: "الفترة الحالية", w: 140, num: true }, { h: "فترة المقارنة", w: 140, num: true }, { h: "التغير", w: 134, num: true }],
+          [["الدخل", pdfNum(totalInc), pdfNum(pIncT), changeText(totalInc, pIncT)], ["المصروفات", pdfNum(totalExp), pdfNum(pExpT), changeText(totalExp, pExpT)], ["الصافي", pdfNum(net), pdfNum(pNet), "—"]]),
+        paraBlk("صافي الفائض أو العجز = إجمالي الدخل − إجمالي المصروفات، ولا تُحتسب التحويلات بين الحسابات دخلاً أو مصروفاً."),
+      ],
+    };
+  }
+
+  if (type === "accounts") {
+    const accs = db.accounts.filter((a) => ids.has(a.id)), flows = accountFlows(ids, range);
+    const open = balancesAt(range.start, ids), close = balancesAt(nextDay(range.end), ids);
+    const openT = sumMap(open), closeT = sumMap(close);
+    let fi = 0, fe = 0, fin = 0, fout = 0;
+    const rows = accs.map((a) => {
+      const f = flows.get(a.id); fi += f.income; fe += f.expense; fin += f.tin; fout += f.tout;
+      return [a.name, accountKindLabel(a.kind), pdfNum(open.get(a.id)), pdfNum(f.income), pdfNum(f.expense), pdfNum(f.tin), pdfNum(f.tout), pdfNum(close.get(a.id))];
+    });
+    return {
+      title: "تقرير الحسابات", slug: "accounts",
+      kpis: [kp("إجمالي الأرصدة الختامية", closeT, true), kp("إجمالي الرصيد الافتتاحي", openT, true), kp("صافي الحركة", round2(closeT - openT), true), kp("عدد الحسابات", accs.length)],
+      blocks: [
+        meta, headBlk("أرصدة الحسابات وحركتها"),
+        tblBlk([{ h: "الحساب", w: 150 }, { h: "النوع", w: 95 }, { h: "الافتتاحي", w: 85, num: true }, { h: "دخل", w: 70, num: true }, { h: "مصروف", w: 70, num: true }, { h: "تحويل وارد", w: 70, num: true }, { h: "تحويل صادر", w: 70, num: true }, { h: "الختامي", w: 104, num: true }], rows,
+          { total: ["الإجمالي", "", pdfNum(openT), pdfNum(fi), pdfNum(fe), pdfNum(fin), pdfNum(fout), pdfNum(closeT)], empty: "لا توجد حسابات" }),
+        paraBlk("الرصيد الختامي = الرصيد الافتتاحي + الدخل − المصروفات + التحويلات الواردة − التحويلات الصادرة، وذلك لكل حساب داخل الفترة."),
+        ...(isAll ? [paraBlk("في التقرير الموحد تُلغي التحويلات بين حساباتك بعضها بعضاً، فلا تؤثر في الإجمالي ولا تُحسب دخلاً أو مصروفاً.")] : []),
+      ],
+    };
+  }
+
+  // type === "transfers"
+  const list = sortTxs(db.transactions.filter((t) => t.kind === "transfer" && within(range, t) && (ids.has(t.account_id) || ids.has(t.to_account_id))));
+  const total = sumAmt(list), outT = sumAmt(list.filter((t) => ids.has(t.account_id))), inT = sumAmt(list.filter((t) => ids.has(t.to_account_id)));
+  const pairs = new Map();
+  for (const t of list) {
+    const k = `${t.account_id}|${t.to_account_id}`, x = pairs.get(k) || { from: accName.get(t.account_id) || "حساب محذوف", to: accName.get(t.to_account_id) || "حساب محذوف", count: 0, amount: 0 };
+    x.count++; x.amount = round2(x.amount + (Number(t.amount) || 0)); pairs.set(k, x);
+  }
+  const pairRows = [...pairs.values()].sort((a, b) => b.amount - a.amount).map((x) => [x.from, x.to, String(x.count), pdfNum(x.amount)]);
+  return {
+    title: "تقرير التحويلات", slug: "transfers",
+    kpis: [kp("عدد التحويلات", list.length), kp("إجمالي المبالغ المحوّلة", total, true), kp("الوارد إلى الحسابات المحددة", inT, true), kp("الصادر من الحسابات المحددة", outT, true)],
+    blocks: [
+      meta, headBlk("الحسابات المرتبطة بالتحويلات"),
+      tblBlk([{ h: "من", w: 230 }, { h: "إلى", w: 230 }, { h: "العمليات", w: 90, num: true }, { h: `المبلغ (${CURRENCY})`, w: 164, num: true }], pairRows,
+        { empty: "لا توجد تحويلات في هذه الفترة" }),
+      headBlk("سجل التحويلات"),
+      tblBlk([{ h: "التاريخ", w: 90 }, { h: "من", w: 190 }, { h: "إلى", w: 190 }, { h: "ملاحظة", w: 124 }, { h: `المبلغ (${CURRENCY})`, w: 120, num: true }],
+        list.map((t) => [t.occurred_on, accName.get(t.account_id) || "حساب محذوف", accName.get(t.to_account_id) || "حساب محذوف", String(t.note ?? "").trim() || "—", pdfNum(t.amount)]),
+        { empty: "لا توجد تحويلات في هذه الفترة" }),
+      ...(isAll ? [paraBlk("التحويلات بين حساباتك لا تُحسب دخلاً أو مصروفاً، ويلغي كل تحويل أثره في الإجمالي الموحد.")] : []),
+    ],
+  };
+}
+
+/* ----- كتل التقرير المستقلة عن العرض ----- */
+// يضيف المؤشرات الرئيسية إلى أعلى التقرير داخل PDF، بعد بيانات الفترة مباشرة
+function buildReport(type, accountId, range) {
+  const r = buildReportRaw(type, accountId, range);
+  r.blocks = [r.blocks[0], headBlk("المؤشرات الرئيسية"), kvBlk(kvItemsOf(r.kpis)), ...r.blocks.slice(1)];
+  return r;
+}
+const kvBlk = (items) => ({ t: "kv", items });
+const headBlk = (text) => ({ t: "h", text });
+const paraBlk = (text) => ({ t: "p", text });
+const tblBlk = (cols, rows, opts = {}) => ({ t: "table", cols, rows, total: opts.total, empty: opts.empty || "لا توجد بيانات في هذه الفترة" });
+const kvItemsOf = (kpis) => kpis.map((k) => [k.m ? `${k.l} (${CURRENCY})` : k.l, k.m ? pdfNum(k.v) : String(k.v)]);
+function statementBlocks(st) {
+  const s = st.summary, a = st.accounts[0];
+  const info = [
+    ["اسم الحساب", st.isAll ? `جميع الحسابات (${st.accounts.length})` : a ? a.name : "حساب محذوف"],
+    ["نوع الحساب", st.isAll ? "حسابات متعددة" : accountKindLabel(a ? a.kind : "")],
+    ["العملة", `${CURRENCIES[currencyCode][1]} (${currencyCode})`],
+    ["الفترة المحددة", rangeLabel(st.range)],
+    ["تاريخ إصدار الكشف", nowStamp()],
+  ];
+  const sumItems = [
+    [`الرصيد الافتتاحي (${CURRENCY})`, pdfNum(s.opening)], [`إجمالي الدخل (${CURRENCY})`, pdfNum(s.income)],
+    [`إجمالي المصروفات (${CURRENCY})`, pdfNum(s.expenses)], [`إجمالي التحويلات الواردة (${CURRENCY})`, pdfNum(s.transfersIn)],
+    [`إجمالي التحويلات الصادرة (${CURRENCY})`, pdfNum(s.transfersOut)], [`صافي الحركة (${CURRENCY})`, pdfNum(s.net)],
+    [`الرصيد الختامي (${CURRENCY})`, pdfNum(s.closing)],
+  ];
+  const blocks = [kvBlk(info), headBlk("الملخص المالي"), kvBlk(sumItems), ...statementNotes(st).map(paraBlk)];
+  if (st.isAll) {
+    blocks.push(headBlk("أرصدة الحسابات"), tblBlk(
+      [{ h: "الحساب", w: 250 }, { h: "النوع", w: 150 }, { h: "الافتتاحي", w: 157, num: true }, { h: "الختامي", w: 157, num: true }],
+      st.perAccount.map((x) => [x.name, accountKindLabel(x.kind), pdfNum(x.opening), pdfNum(x.closing)]),
+      { total: ["الإجمالي", "", pdfNum(s.opening), pdfNum(s.closing)], empty: "لا توجد حسابات" }));
+  }
+  const rowsOut = st.rows.map((r) => [r.date, String(r.no), r.desc, ...(st.isAll ? [r.account] : []), r.category, r.inAmt == null ? "" : pdfNum(r.inAmt), r.outAmt == null ? "" : pdfNum(r.outAmt), pdfNum(r.balance)]);
+  const cols = st.isAll
+    ? [{ h: "التاريخ", w: 80 }, { h: "رقم العملية", w: 60, num: true }, { h: "البيان", w: 160 }, { h: "الحساب", w: 100 }, { h: "التصنيف", w: 86 }, { h: "دخل", w: 62, num: true }, { h: "مصروف", w: 62, num: true }, { h: "الرصيد", w: 104, num: true }]
+    : [{ h: "التاريخ", w: 88 }, { h: "رقم العملية", w: 60, num: true }, { h: "البيان", w: 214 }, { h: "التصنيف", w: 120 }, { h: "دخل", w: 74, num: true }, { h: "مصروف", w: 74, num: true }, { h: "الرصيد", w: 84, num: true }];
+  blocks.push(headBlk(`تفاصيل العمليات (${CURRENCY})`), tblBlk(cols, rowsOut, { empty: "لا توجد عمليات في هذه الفترة" }));
+  return blocks;
+}
+
+/* ----- واجهة كشف الحساب (قسم العمليات) ----- */
+let stmtOpts = { account: "all", period: "month", from: "", to: "", type: "all" };
+let repState = { type: "performance", period: "month", from: "", to: "", account: "all" };
+function accountOptions(selected) {
+  return [`<option value="all"${isAllScope(selected) ? " selected" : ""}>جميع الحسابات</option>`]
+    .concat(db.accounts.map((a) => `<option value="${esc(a.id)}"${selected === a.id ? " selected" : ""}>${esc(a.name)}${a.archived ? " (مؤرشف)" : ""}</option>`)).join("");
+}
+const periodChips = (attr, current) => PERIOD_OPTIONS.map(([k, l]) => `<button type="button" class="chip" ${attr}="${k}" aria-pressed="${current === k}">${l}</button>`).join("");
+const dateInputs = (prefix, o) => `<div class="rep-dates"><label class="rep-field">من<input type="date" id="${prefix}-from" value="${esc(o.from)}"></label><label class="rep-field">إلى<input type="date" id="${prefix}-to" value="${esc(o.to)}"></label></div>`;
+function bindDateInputs(root, prefix, state, onChange) {
+  const f = root.querySelector(`#${prefix}-from`), t = root.querySelector(`#${prefix}-to`);
+  if (f) f.onchange = () => { state.from = f.value; if (onChange) onChange(); };
+  if (t) t.onchange = () => { state.to = t.value; if (onChange) onChange(); };
+}
+let stmtPreviewRange = null;
+function openStatement() {
+  if (!db.accounts.length) { toast("أضف حساباً أولاً"); return; }
+  stmtPreviewRange = null; go("/statement");
+}
+const bkPeriodChips = (attr, current) => PERIOD_OPTIONS.map(([k, l]) => `<button type="button" class="bk-chip" ${attr}="${k}" aria-pressed="${current === k}">${l}</button>`).join("");
+const bkTypeChips = (attr, current) => TYPE_OPTIONS.map(([k, l]) => `<button type="button" class="bk-chip" ${attr}="${k}" aria-pressed="${current === k}">${l}</button>`).join("");
+const bkDates = (prefix, o) => `<div class="bk-dates"><label class="bk-field"><span>من</span><input type="date" id="${prefix}-from" value="${esc(o.from)}"></label><label class="bk-field"><span>إلى</span><input type="date" id="${prefix}-to" value="${esc(o.to)}"></label></div>`;
+function statementFormHtml(error = "") {
+  const o = stmtOpts;
+  return `<section class="bk-page">
+    <p class="bk-lead">حدّد الحساب والفترة ونوع الحركات، ثم اعرض الكشف وصدّره PDF.</p>
+    <div class="bk-panel">
+      <div class="bk-panel-head"><b>معايير الكشف</b><small>يمكن تعديلها بعد العرض</small></div>
+      <div class="bk-form">
+        <label class="bk-field"><span>الحساب</span><select id="st-account" class="bk-select">${accountOptions(o.account)}</select></label>
+        <div class="bk-field"><span>الفترة</span><div class="bk-chips" role="group" aria-label="الفترة">${bkPeriodChips("data-st-period", o.period)}</div></div>
+        ${o.period === "custom" ? bkDates("st", o) : ""}
+        <div class="bk-field"><span>نوع الحركة</span><div class="bk-chips is-2" role="group" aria-label="نوع الحركة">${bkTypeChips("data-st-type", o.type)}</div></div>
+        ${error ? `<p class="st-error" role="alert">${esc(error)}</p>` : ""}
+      </div>
+      <button type="button" class="bk-cta" id="st-show">عرض الكشف</button>
+    </div>
+  </section>`;
+}
+function bkBalanceChart(opening, rows) {
+  const pts = [Number(opening), ...rows.map((r) => Number(r.balance))];
+  if (pts.length < 2) return "";
+  const W = 320, H = 120, min = Math.min(...pts), max = Math.max(...pts), span = (max - min) || 1;
+  const xy = pts.map((v, i) => [(i / (pts.length - 1)) * W, H - ((v - min) / span) * (H - 14) - 7]);
+  const d = xy.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ");
+  return `<div class="bk-chart"><div class="bk-axis"><span dir="ltr">${formatAmount(max)}</span><span dir="ltr">${formatAmount(min)}</span></div><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="تطور الرصيد خلال الفترة"><path d="${d} L${W} ${H} L0 ${H} Z" class="bk-area"/><path d="${d}" class="bk-line"/></svg></div>`;
+}
+function bkCategoryBars(rows) {
+  const m = new Map();
+  for (const r of rows) if (r.kind !== "transfer" && r.outAmt != null) { const k = r.category || "—"; m.set(k, (m.get(k) || 0) + Number(r.outAmt)); }
+  const items = [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  if (!items.length) return "";
+  const max = items[0][1] || 1, total = items.reduce((s, x) => s + x[1], 0) || 1;
+  return items.map(([name, v]) => `<div class="bk-cat"><div class="bk-cat-top"><span>${esc(name)}</span><b class="num" dir="ltr">${formatAmount(v)}<small>${((v / total) * 100).toFixed(0)}%</small></b></div><div class="bk-track"><i style="width:${(v / max * 100).toFixed(1)}%"></i></div></div>`).join("");
+}
+const bkRow = (r, all) => {
+  const isIn = r.inAmt != null, isOut = !isIn && r.outAmt != null, amount = isIn ? r.inAmt : r.outAmt;
+  return `<div class="bk-tr${isIn ? " is-in" : isOut ? " is-out" : ""}">
+    <div class="bk-td-desc"><b>${esc(r.desc) || "—"}</b><small>${esc(r.category)}${all ? ` · ${esc(r.account)}` : ""} · #${esc(r.no)}</small></div>
+    <span class="bk-td-amt num" dir="ltr">${amount == null ? "—" : `${isIn ? "+" : "−"}${formatAmount(amount)}`}</span>
+    <span class="bk-td-bal num" dir="ltr">${formatAmount(r.balance)}</span>
+  </div>`;
+};
+const bkGroups = (rows, all) => {
+  const groups = [];
+  for (const r of rows) {
+    const last = groups[groups.length - 1];
+    if (last && last.date === r.date) last.items.push(r); else groups.push({ date: r.date, items: [r] });
+  }
+  return groups.map((g) => `<div class="bk-day" dir="ltr">${esc(g.date)}</div>${g.items.map((i) => bkRow(i, all)).join("")}`).join("");
+};
+function statementPreviewHtml(range) {
+  const st = buildStatement(stmtOpts.account, range, stmtOpts.type), s = st.summary;
+  const title = st.isAll ? "جميع الحسابات" : (st.accounts[0] ? st.accounts[0].name : "حساب محذوف");
+  const typeLabel = (TYPE_OPTIONS.find(([k]) => k === stmtOpts.type) || [])[1];
+  const notes = statementNotes(st).map((n) => `<p class="bk-note">${esc(n)}</p>`).join("");
+  const ledger = st.rows.length ? bkGroups(st.rows, st.isAll) : `<p class="bk-empty">لا توجد عمليات في الفترة المحددة</p>`;
+  return `<section class="bk-page">
+    <header class="bk-top"><div><span class="bk-eyebrow">${esc(typeLabel)} · ${esc(rangeLabel(range))}</span><h2 class="bk-h1">${esc(title)}</h2></div><span class="bk-count">${st.rows.length} عملية</span></header>
+    <div class="bk-panel bk-summary">
+      <div class="bk-sum-main"><span>الرصيد الختامي</span><strong>${amt(s.closing)}</strong></div>
+      <dl class="bk-sum-grid">
+        <div><dt>الرصيد الافتتاحي</dt><dd>${amt(s.opening)}</dd></div>
+        <div><dt>صافي الحركة</dt><dd>${amt(s.net)}</dd></div>
+        <div><dt>إجمالي الدخل</dt><dd class="bk-in">${amt(s.income)}</dd></div>
+        <div><dt>إجمالي المصروفات</dt><dd class="bk-out">${amt(s.expenses)}</dd></div>
+      </dl>
+      ${bkBalanceChart(s.opening, st.rows)}
+    </div>
+    <div class="bk-two">
+      <div class="bk-panel"><div class="bk-panel-head"><b>المصروفات حسب التصنيف</b></div>${bkCategoryBars(st.rows) || `<p class="bk-empty">لا توجد مصروفات في الفترة</p>`}</div>
+      <div class="bk-panel"><div class="bk-panel-head"><b>التحويلات</b></div><dl class="bk-kv"><div><dt>واردة</dt><dd>${amt(s.transfersIn)}</dd></div><div><dt>صادرة</dt><dd>${amt(s.transfersOut)}</dd></div></dl></div>
+    </div>
+    ${notes}
+    <div class="bk-panel bk-ledger">
+      <div class="bk-panel-head"><b>سجل العمليات</b><small>${st.rows.length} سجل</small></div>
+      <div class="bk-thead"><span>البيان</span><span>المبلغ</span><span>الرصيد</span></div>
+      ${ledger}
+    </div>
+    <div class="bk-dock"><button type="button" class="bk-ghost" id="st-back">تغيير المعايير</button><button type="button" class="bk-cta" id="st-pdf">${icon("download")} تصدير PDF</button></div>
+  </section>`;
+}
+function viewStatementPage() {
+  const range = stmtPreviewRange || null;
+  return `<div class="bk-wrap">${range ? statementPreviewHtml(range) : statementFormHtml()}</div>`;
+}
+function drawStatementForm(error = "") { stmtPreviewRange = null; render(); }
+function drawStatementPreview(range) { stmtPreviewRange = range; render(); }
+
+/* ----- مركز التقارير (قسم التحليل) ----- */
+const kpiUi = (k) => (k.m ? `<span dir="ltr">${formatAmount(k.v)}</span> <small class="muted">${CURRENCY}</small>` : `<span dir="ltr">${esc(k.v)}</span>`);
+function reportCenterHtml() {
+  const o = repState, range = periodRange(o.period, { from: o.from, to: o.to }), valid = rangeIsValid(range);
+  const err = o.period === "custom" && !valid ? "اختر تاريخ بداية ونهاية صحيحين، وأن تكون البداية قبل النهاية." : "";
+  const rep = valid ? buildReport(o.type, o.account, range) : null;
+  return `<section class="an-card rep-center" aria-label="مركز التقارير"><h2>مركز التقارير</h2>
+    <p class="an-note">اختر نوع التقرير والفترة والحساب، واطّلع على الأرقام الرئيسية، ثم صدّر التقرير PDF.</p>
+    <div class="rep-form">
+      <div class="rep-field"><span>نوع التقرير</span><div class="chips rep-chips" role="group" aria-label="نوع التقرير">${REPORT_OPTIONS.map(([k, l]) => `<button type="button" class="chip" data-rep-type="${k}" aria-pressed="${o.type === k}">${l}</button>`).join("")}</div></div>
+      <div class="rep-field"><span>الفترة</span><div class="chips rep-chips" role="group" aria-label="الفترة">${periodChips("data-rep-period", o.period)}</div></div>
+      ${o.period === "custom" ? dateInputs("rep", o) : ""}
+      <label class="rep-field">الحساب<select id="rep-account">${accountOptions(o.account)}</select></label>
+      ${err ? `<p class="st-error" role="alert">${esc(err)}</p>` : ""}
+    </div>
+    ${rep ? `<div class="an-kpis rep-kpis">${rep.kpis.map((k) => `<div class="an-kpi"><span>${esc(k.l)}</span><b class="num">${kpiUi(k)}</b></div>`).join("")}</div><p class="an-note">${esc(rangeLabel(range))}</p>` : ""}
+    <button type="button" class="btn primary" id="rep-pdf" ${rep ? "" : "disabled"}>تصدير التقرير PDF</button>
+  </section>`;
+}
+function bkNum(v) { const s = String(v ?? "").trim(); if (!s) return NaN; const n = Number(s.replace(/[^0-9.\-]/g, "")); return /[0-9]/.test(s) && Number.isFinite(n) && !/^\d{4}-\d{2}-\d{2}$/.test(s) ? n : NaN; }
+function bkChart(blocks, title) {
+  const t = blocks.find((b) => b.t === "table" && b.rows && b.rows.length && b.cols && b.cols.length > 1);
+  if (!t) return "";
+  const ci = [1, 2, 3].find((c) => c < t.cols.length && t.rows.every((r) => !Number.isNaN(bkNum(r[c]))));
+  if (ci === undefined) return "";
+  const vals = t.rows.map((r) => bkNum(r[ci]));
+  const max = Math.max(...vals.map((v) => Math.abs(v)), 1);
+  return `<div class="bk-panel"><div class="bk-panel-head"><b>${esc(title)}</b><small>${esc(t.cols[ci].h)}</small></div>${t.rows.slice(0, 12).map((r, i) => `<div class="bk-cat"><div class="bk-cat-top"><span>${esc(r[0])}</span><b class="num" dir="ltr">${esc(r[ci])}</b></div><div class="bk-track"><i class="${vals[i] < 0 ? "is-neg" : ""}" style="width:${(Math.abs(vals[i]) / max * 100).toFixed(1)}%"></i></div></div>`).join("")}</div>`;
+}
+function reportBlocksWebHtml(blocks) {
+  return blocks.map((b) => {
+    if (b.t === "h") return `<h3 class="bk-h">${esc(b.text)}</h3>`;
+    if (b.t === "p") return `<p class="bk-note">${esc(b.text)}</p>`;
+    if (b.t === "kv") return `<dl class="bk-kv bk-panel">${b.items.map((x) => `<div><dt>${esc(x[0])}</dt><dd>${esc(x[1])}</dd></div>`).join("")}</dl>`;
+    if (b.t === "table") return `<div class="bk-panel bk-tbl"><div class="bk-table-wrap"><table class="bk-table"><thead><tr>${b.cols.map((c) => `<th>${esc(c.h)}</th>`).join("")}</tr></thead><tbody>${(b.rows || []).map((r) => `<tr>${r.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("")}${b.total ? `<tr class="bk-total">${b.total.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>` : ""}</tbody></table></div>${(!b.rows || !b.rows.length) ? `<p class="bk-empty">${esc(b.empty || "لا توجد بيانات")}</p>` : ""}</div>`;
+    return "";
+  }).join("");
+}
+function reportPageHtml() {
+  const o = repState, range = periodRange(o.period, { from: o.from, to: o.to }), valid = rangeIsValid(range), rep = valid ? buildReport(o.type, o.account, range) : null;
+  const typeTabs = REPORT_OPTIONS.map(([k, l]) => `<button type="button" class="bk-chip" data-rep-type="${k}" aria-pressed="${o.type === k}">${l}</button>`).join("");
+  const kpis = rep ? rep.kpis : [];
+  return `<section class="bk-page bk-reports">
+    <p class="bk-lead">اختر نوع التقرير والفترة والحساب، واطّلع على الأرقام الرئيسية، ثم صدّره PDF.</p>
+    <nav class="bk-tabs" aria-label="نوع التقرير">${typeTabs}</nav>
+    <div class="bk-panel">
+      <div class="bk-form">
+        <div class="bk-field"><span>الفترة</span><div class="bk-chips" role="group" aria-label="الفترة">${bkPeriodChips("data-rep-period", o.period)}</div></div>
+        ${o.period === "custom" ? bkDates("rep", o) : ""}
+        <label class="bk-field"><span>الحساب</span><select id="rep-account" class="bk-select">${accountOptions(o.account)}</select></label>
+        ${o.period === "custom" && !valid ? `<p class="st-error" role="alert">اختر تاريخ بداية ونهاية صحيحين.</p>` : ""}
+      </div>
+    </div>
+    ${rep ? `
+      <div class="bk-panel bk-summary">
+        <div class="bk-sum-main"><span class="bk-sum-title">${esc(rep.title)}</span><small>${esc(rangeLabel(range))}</small>${kpis[0] ? `<strong>${kpiUi(kpis[0])}</strong>` : ""}</div>
+        <dl class="bk-sum-grid">${kpis.slice(1, 5).map((k) => `<div><dt>${esc(k.l)}</dt><dd class="num">${kpiUi(k)}</dd></div>`).join("")}</dl>
+      </div>
+      ${bkChart(rep.blocks, "مقارنة الفترات")}
+      <div class="bk-blocks">${reportBlocksWebHtml(rep.blocks.slice(2))}</div>
+      <div class="bk-dock"><button type="button" class="bk-cta" id="rep-pdf">${icon("download")} تصدير التقرير PDF</button></div>` : `<p class="bk-empty bk-panel">اختر فترة صحيحة لعرض التقرير.</p>`}
+  </section>`;
+}
+
+function exportReportPdf(btn) {
+  const o = repState, range = periodRange(o.period, { from: o.from, to: o.to });
+  if (!rangeIsValid(range)) return toast("اختر فترة صحيحة أولاً");
+  const rep = buildReport(o.type, o.account, range);
+  exportPdf({ title: rep.title, fileName: `Masroofi_Financial_Report_${rep.slug}_${periodSlug(range)}.pdf`, blocks: rep.blocks, btn });
+}
+
+/* ===================== محرك PDF ===================== */
+// كل صفحة ترسم على لوحة بحجم A4 بالتقنية نفسها التي يعرض بها المتصفح العربية (تشكيل وربط صحيح)،
+// ثم تُحفظ كصورة JPEG داخل ملف PDF. لا تعتمد على window.print، فهي غير موثوقة داخل WebView.
+const PDF = { W: 794, H: 1123, S: 2, X0: 40, X1: 754, TOP: 112, BOTTOM: 1040 };
+const PDF_FONT = '"IBM Plex Sans Arabic","Noto Naskh Arabic","Noto Sans Arabic","Segoe UI",Tahoma,Arial,"DejaVu Sans",sans-serif';
+const PDF_INK = "#1d2a24", PDF_MUTED = "#5f6d65", PDF_ACCENT = "#1f6b52", PDF_LINE = "#cfc8b6", PDF_HEAD = "#e6ede8", PDF_ZEBRA = "#f5f7f3", PDF_TILE = "#f7f5ef";
+const pdfFont = (w, px) => `${w} ${px}px ${PDF_FONT}`;
+let pdfMeasureCtx = null;
+// يقسم النص على أسطر بحسب عرض المساحة. الكلمة الأطول من العرض تُكسر على الحروف فقط عند الضرورة.
+function pdfWrap(text, maxW, font) {
+  if (!pdfMeasureCtx) pdfMeasureCtx = document.createElement("canvas").getContext("2d");
+  pdfMeasureCtx.font = font; pdfMeasureCtx.direction = "rtl";
+  const fits = (s) => pdfMeasureCtx.measureText(s).width <= maxW;
+  const words = String(text ?? "").split(/\s+/).filter(Boolean);
+  if (!words.length) return [""];
+  const lines = []; let cur = "";
+  for (const w of words) {
+    const cand = cur ? `${cur} ${w}` : w;
+    if (fits(cand)) { cur = cand; continue; }
+    if (cur) lines.push(cur);
+    cur = "";
+    for (const ch of w) {
+      const next = cur + ch;
+      if (cur && !fits(next)) { lines.push(cur); cur = ch; } else cur = next;
+    }
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+// ترتيب الأعمدة من اليمين إلى اليسار (لغة RTL). كل عمود يحاذي نصه إلى يمينه أو مركزه.
+function layoutPdf(blocks) {
+  const pages = [];
+  let ops = null, y = 0;
+  const openPage = () => { ops = []; pages.push(ops); y = PDF.TOP; };
+  const ensure = (h) => { if (y + h > PDF.BOTTOM && y > PDF.TOP) openPage(); };
+  const W = PDF.X1 - PDF.X0;
+  openPage();
+  for (const b of blocks) {
+    if (b.t === "h") {
+      ensure(40);
+      ops.push({ op: "text", s: b.text, x: PDF.X1, y: y + 12, f: pdfFont(700, 14), c: PDF_ACCENT, a: "right", d: "rtl" });
+      ops.push({ op: "line", x1: PDF.X0, y1: y + 24, x2: PDF.X1, y2: y + 24, c: PDF_LINE, lw: 0.8 });
+      y += 34;
+    } else if (b.t === "p") {
+      const font = pdfFont(400, 11.5), lines = pdfWrap(b.text, W, font);
+      for (const ln of lines) {
+        ensure(18);
+        ops.push({ op: "text", s: ln, x: PDF.X1, y: y + 9, f: font, c: PDF_MUTED, a: "right", d: "rtl" });
+        y += 18;
+      }
+      y += 6;
+    } else if (b.t === "kv") {
+      const gap = 8, tileW = (W - gap) / 2, tileH = 46, rows = Math.ceil(b.items.length / 2);
+      ensure(rows * (tileH + gap));
+      b.items.forEach(([label, value], i) => {
+        const r = Math.floor(i / 2), col = i % 2, x1 = PDF.X1 - col * (tileW + gap), x0 = x1 - tileW, ty = y + r * (tileH + gap);
+        ops.push({ op: "rect", x: x0, y: ty, w: tileW, h: tileH, c: PDF_TILE });
+        ops.push({ op: "text", s: label, x: x1 - 10, y: ty + 13, f: pdfFont(400, 10), c: PDF_MUTED, a: "right", d: "rtl" });
+        ops.push({ op: "text", s: value, x: x1 - 10, y: ty + 32, f: pdfFont(700, 13), c: PDF_INK, a: "right", d: isNumericText(value) ? "ltr" : "rtl" });
+      });
+      y += rows * (tileH + gap) + 10;
+    } else if (b.t === "table") {
+      const total = b.cols.reduce((s, c) => s + c.w, 0), k = W / total;
+      let xr = PDF.X1;
+      const xs = b.cols.map((c) => { const w = c.w * k, col = { r: xr, w, c }; xr -= w; return col; });
+      const padX = 6, padY = 5, lh = 14, headFont = pdfFont(700, 10.5), cellFont = pdfFont(400, 11), boldFont = pdfFont(700, 11);
+      const headLines = xs.map(({ w, c }) => pdfWrap(c.h, w - padX * 2, headFont));
+      const headH = Math.max(24, Math.max(...headLines.map((l) => l.length)) * 13 + 10);
+      const drawHeader = () => {
+        if (y + headH + 40 > PDF.BOTTOM) openPage();
+        ops.push({ op: "rect", x: PDF.X0, y, w: W, h: headH, c: PDF_HEAD });
+        xs.forEach(({ r }, i) => headLines[i].forEach((ln, j) => ops.push({ op: "text", s: ln, x: r - padX, y: y + 5 + 6.5 + j * 13, f: headFont, c: PDF_INK, a: "right", d: "rtl" })));
+        y += headH;
+      };
+      const emit = (cells, opts = {}) => {
+        const font = opts.bold ? boldFont : cellFont;
+        const wrapped = xs.map(({ w, c }, i) => pdfWrap(cells[i] ?? "", w - padX * 2, font));
+        const h = Math.max(22, Math.max(...wrapped.map((l) => l.length)) * lh + padY * 2);
+        if (y + h > PDF.BOTTOM) { openPage(); drawHeader(); }
+        if (opts.bold) ops.push({ op: "rect", x: PDF.X0, y, w: W, h, c: PDF_HEAD });
+        else if (opts.zebra) ops.push({ op: "rect", x: PDF.X0, y, w: W, h, c: PDF_ZEBRA });
+        xs.forEach(({ r, c }, i) => wrapped[i].forEach((ln, j) => ops.push({ op: "text", s: ln, x: r - padX, y: y + padY + lh / 2 + j * lh, f: font, c: PDF_INK, a: "right", d: c.num ? "ltr" : "rtl" })));
+        ops.push({ op: "line", x1: PDF.X0, y1: y + h, x2: PDF.X1, y2: y + h, c: PDF_LINE, lw: 0.5 });
+        y += h;
+      };
+      drawHeader();
+      if (!b.rows.length) emit([b.empty]);
+      b.rows.forEach((row, idx) => emit(row, { zebra: idx % 2 === 1 }));
+      if (b.total) emit(b.total, { bold: true });
+      y += 12;
+    } else if (b.t === "gap") {
+      y += b.h || 8;
+    }
+  }
+  return pages;
+}
+function pdfChromeOps(meta, no, count) {
+  const L = PDF.X0, R = PDF.X1, C = PDF.W / 2;
+  return [
+    { op: "text", s: "مصروفي", x: R, y: 30, f: pdfFont(700, 17), c: PDF_ACCENT, a: "right", d: "rtl" },
+    { op: "text", s: "MASROOFI", x: L, y: 30, f: pdfFont(700, 12), c: PDF_INK, a: "left", d: "ltr" },
+    { op: "text", s: meta.title, x: R, y: 57, f: pdfFont(600, 12), c: PDF_INK, a: "right", d: "rtl" },
+    { op: "text", s: `تاريخ الإصدار ${meta.stamp}`, x: L, y: 57, f: pdfFont(400, 10.5), c: PDF_MUTED, a: "left", d: "rtl" },
+    { op: "line", x1: L, y1: 80, x2: R, y2: 80, c: PDF_ACCENT, lw: 1.4 },
+    { op: "line", x1: L, y1: 1056, x2: R, y2: 1056, c: PDF_LINE, lw: 0.6 },
+    { op: "text", s: "مصروفي | MASROOFI", x: C, y: 1072, f: pdfFont(600, 10), c: PDF_INK, a: "center", d: "ltr" },
+    { op: "text", s: `صفحة ${no} من ${count}`, x: C, y: 1090, f: pdfFont(400, 10), c: PDF_MUTED, a: "center", d: "rtl" },
+    { op: "text", s: `تاريخ إنشاء المستند ${meta.stamp}`, x: L, y: 1090, f: pdfFont(400, 9.5), c: PDF_MUTED, a: "left", d: "rtl" },
+  ];
+}
+function drawPdfOps(ctx, ops) {
+  for (const o of ops) {
+    if (o.op === "rect") { ctx.fillStyle = o.c; ctx.fillRect(o.x, o.y, o.w, o.h); }
+    else if (o.op === "line") { ctx.strokeStyle = o.c; ctx.lineWidth = o.lw; ctx.beginPath(); ctx.moveTo(o.x1, o.y1); ctx.lineTo(o.x2, o.y2); ctx.stroke(); }
+    else { ctx.font = o.f; ctx.fillStyle = o.c; ctx.textAlign = o.a; ctx.direction = o.d; ctx.textBaseline = "middle"; ctx.fillText(o.s, o.x, o.y); }
+  }
+}
+async function renderPdfPages(pages, meta) {
+  const cv = document.createElement("canvas");
+  cv.width = PDF.W * PDF.S; cv.height = PDF.H * PDF.S;
+  const ctx = cv.getContext("2d"), out = [];
+  for (let i = 0; i < pages.length; i++) {
+    ctx.setTransform(PDF.S, 0, 0, PDF.S, 0, 0);
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, PDF.W, PDF.H);
+    drawPdfOps(ctx, pdfChromeOps(meta, i + 1, pages.length));
+    drawPdfOps(ctx, pages[i]);
+    const blob = await new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error("canvas"))), "image/jpeg", 0.9));
+    out.push(new Uint8Array(await blob.arrayBuffer()));
+    await new Promise((r) => setTimeout(r, 0)); // لا نجمّد الواجهة أثناء إنشاء الصفحات
+  }
+  return out;
+}
+// ملف PDF صالح بجدول مراجع (xref) ومعلومات المستند. كل صفحة صورة JPEG بحجم A4.
+function buildPdfFile(jpegs, meta) {
+  const enc = new TextEncoder(), parts = [], offs = [];
+  let len = 0;
+  const put = (x) => { const b = typeof x === "string" ? enc.encode(x) : x; parts.push(b); len += b.length; };
+  const N = jpegs.length, total = 3 + 3 * N;
+  const pageId = (i) => 4 + 3 * i, contId = (i) => 5 + 3 * i, imgId = (i) => 6 + 3 * i;
+  const obj = (n, body) => { offs[n] = len; put(`${n} 0 obj\n${body}\nendobj\n`); };
+  const utf16Hex = (s) => "FEFF" + Array.from(s, (c) => c.charCodeAt(0).toString(16).padStart(4, "0")).join("").toUpperCase();
+  put("%PDF-1.4\n"); put(new Uint8Array([0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]));
+  obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
+  obj(2, `<< /Type /Pages /Count ${N} /Kids [${Array.from({ length: N }, (_, i) => `${pageId(i)} 0 R`).join(" ")}] >>`);
+  obj(3, `<< /Title <${utf16Hex(meta.title)}> /Creator (Masroofi) /Producer (Masroofi) >>`);
+  for (let i = 0; i < N; i++) {
+    const content = "q 595.28 0 0 841.89 0 0 cm /Im1 Do Q\n";
+    obj(pageId(i), `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im1 ${imgId(i)} 0 R >> >> /Contents ${contId(i)} 0 R >>`);
+    obj(contId(i), `<< /Length ${content.length} >>\nstream\n${content}endstream`);
+    offs[imgId(i)] = len;
+    put(`${imgId(i)} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${PDF.W * PDF.S} /Height ${PDF.H * PDF.S} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegs[i].length} >>\nstream\n`);
+    put(jpegs[i]); put("\nendstream\nendobj\n");
+  }
+  const xref = len;
+  let x = `xref\n0 ${total + 1}\n0000000000 65535 f\r\n`;
+  for (let n = 1; n <= total; n++) x += `${String(offs[n]).padStart(10, "0")} 00000 n\r\n`;
+  put(x);
+  put(`trailer\n<< /Size ${total + 1} /Root 1 0 R /Info 3 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Blob(parts, { type: "application/pdf" });
+}
+let pdfBusy = false;
+// يمنع الضغط المتكرر، ويعرض حالة التحميل، ثم يفتح المعاينة
+async function exportPdf({ title, fileName, blocks, btn }) {
+  if (pdfBusy) return;
+  pdfBusy = true;
+  const label = btn ? btn.textContent : "";
+  if (btn) { btn.disabled = true; btn.textContent = "جارٍ إنشاء PDF…"; }
+  try {
+    try { await document.fonts.load(pdfFont(400, 12)); await document.fonts.load(pdfFont(700, 12)); } catch {}
+    const meta = { title, stamp: nowStamp() };
+    const pages = layoutPdf(blocks);
+    const jpegs = await renderPdfPages(pages, meta);
+    openPdfPreview({ title, fileName, pdf: buildPdfFile(jpegs, meta), jpegs });
+  } catch (e) {
+    console.error("PDF export failed:", e);
+    toast("تعذّر إنشاء ملف PDF. حاول مرة أخرى.");
+  } finally {
+    pdfBusy = false;
+    if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = label; }
+  }
+}
+function saveBlob(name, blob) {
+  const url = URL.createObjectURL(blob), a = document.createElement("a");
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+function openPdfPreview({ title, fileName, pdf, jpegs }) {
+  const file = typeof File === "function" ? new File([pdf], fileName, { type: "application/pdf" }) : null;
+  const canShare = !!(file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] }));
+  const pageUrls = jpegs.map((j) => URL.createObjectURL(new Blob([j], { type: "image/jpeg" })));
+  const pdfUrl = URL.createObjectURL(pdf);
+  setTimeout(() => { pageUrls.forEach((u) => URL.revokeObjectURL(u)); URL.revokeObjectURL(pdfUrl); }, 15 * 60000);
+  openSheet(`<h2>${esc(title)}</h2><p class="desc">${jpegs.length} صفحة · ${esc(fileName)}</p>
+    <div class="pdf-thumbs" aria-label="معاينة الصفحات">${pageUrls.map((u, i) => `<img src="${u}" alt="الصفحة ${i + 1}">`).join("")}</div>
+    <div class="st-actions">${canShare ? `<button type="button" class="btn primary" id="pdf-share">مشاركة الملف</button>` : ""}<button type="button" class="btn ${canShare ? "outline" : "primary"}" id="pdf-save">حفظ PDF</button><a class="btn outline" href="${pdfUrl}" target="_blank" rel="noopener" id="pdf-open">فتح الملف</a></div>`,
+  (sheet) => {
+    sheet.querySelector("#pdf-save").onclick = () => { saveBlob(fileName, pdf); toast("تم تجهيز الملف للحفظ"); };
+    const sh = sheet.querySelector("#pdf-share");
+    if (sh) sh.onclick = async () => {
+      try { await navigator.share({ files: [file], title: fileName }); }
+      catch (e) { if (e && e.name !== "AbortError") toast("تعذّرت المشاركة. استخدم حفظ PDF بدلاً منها."); }
+    };
+  });
+}
+
 /* ===================== النماذج ===================== */
 // نافذة اختيار العملة
 function openCurrency() {
@@ -1268,6 +1982,20 @@ function bindView(r) {
   bindMoreSub(r.path);
   const cur = $("#currency-open"); if (cur) cur.onclick = openCurrency;
   const add = $("#add-btn"); if (add) add.onclick = () => openEntry(null, r.month || currentMonth());
+  const opsStatement = $("#ops-statement"); if (opsStatement) opsStatement.onclick = openStatement;
+  const reportEntry = $("#open-report-center"); if (reportEntry) reportEntry.onclick = () => go("/report-center");
+  const stAccount = $("#st-account"); if (stAccount) stAccount.onchange = () => { stmtOpts.account = stAccount.value; };
+  view.querySelectorAll("[data-st-period]").forEach(b => b.onclick = () => { stmtOpts.period=b.dataset.stPeriod; if(stmtOpts.period==="custom") customDefaults(stmtOpts); stmtPreviewRange=null; render(); });
+  view.querySelectorAll("[data-st-type]").forEach(b => b.onclick = () => { stmtOpts.type=b.dataset.stType; stmtPreviewRange=null; render(); });
+  bindDateInputs(view,"st",stmtOpts,()=>{stmtPreviewRange=null;render();});
+  const stShow=$("#st-show"); if(stShow) stShow.onclick=()=>{const r=periodRange(stmtOpts.period,{from:stmtOpts.from,to:stmtOpts.to}); if(!rangeIsValid(r)){toast("اختر تاريخ بداية ونهاية صحيحين");return;} stmtPreviewRange=r;render();};
+  const stBack=$("#st-back"); if(stBack) stBack.onclick=()=>{stmtPreviewRange=null;render();};
+  const stPdf=$("#st-pdf"); if(stPdf) stPdf.onclick=()=>{const st=buildStatement(stmtOpts.account,stmtPreviewRange,stmtOpts.type);exportPdf({title:"كشف الحساب",fileName:`Masroofi_Account_Statement_${periodSlug(stmtPreviewRange)}.pdf`,blocks:statementBlocks(st),btn:stPdf});};
+  view.querySelectorAll("[data-rep-type]").forEach((b) => (b.onclick = () => { repState.type = b.dataset.repType; render(); }));
+  view.querySelectorAll("[data-rep-period]").forEach((b) => (b.onclick = () => { repState.period = b.dataset.repPeriod; if (repState.period === "custom") customDefaults(repState); render(); }));
+  const repAccount = $("#rep-account"); if (repAccount) repAccount.onchange = () => { repState.account = repAccount.value; render(); };
+  bindDateInputs(view, "rep", repState, () => render());
+  const repPdf = $("#rep-pdf"); if (repPdf) repPdf.onclick = () => exportReportPdf(repPdf);
   const closeOps = $("#operations-close"); if (closeOps) closeOps.onclick = () => go("/app");
   view.querySelectorAll("[data-op-period]").forEach((b) => (b.onclick = () => { opsPeriod = b.dataset.opPeriod; if (opsPeriod === "day" && !opsDay) opsDay = toDateString(new Date()); render(); }));
   const odb = $("#ops-date-btn"); if (odb) odb.onclick = () => openCalendar({ value: opsDay, max: toDateString(new Date()), onPick: (d) => { opsDay = d; render(); } });
