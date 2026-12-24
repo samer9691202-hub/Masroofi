@@ -416,10 +416,17 @@ function scrollToTopIfNewPage(path) {
   }
   lastRenderPath = path;
 }
+// قوائم الاختيار تُنقل خارج #view: داخله يقصّها iOS خلف الشريط السفلي ويتحرك السحب إلى الصفحة
+function mountFilterLayer(view) {
+  $("#fx-root").replaceChildren();
+  const layer = view.querySelector(".fx-layer");
+  if (layer) $("#fx-root").appendChild(layer);
+}
 async function render() {
   const token = ++renderToken;
   const r = route();
   const app = $("#app");
+  if (!["/statement", "/report-center"].includes(r.path)) $("#fx-root").replaceChildren();
   if (!$(".shell", app)) {
     app.innerHTML = `<div class="shell"><header class="topbar"></header><main id="view"><div class="loading">جارٍ التحميل…</div></main><nav class="tabs" aria-label="التنقل"><ul id="tabs"></ul></nav></div>`;
   }
@@ -442,6 +449,7 @@ async function render() {
     scrollToTopIfNewPage(r.path);
     if (PAGE_TITLES[r.path]) { view.querySelectorAll(".more-closebar,.ops-close").forEach((e) => e.remove()); const h1 = view.querySelector("h1"); if (h1) h1.remove(); mountPageBar(view, r.path); }
     bindView(r);
+    mountFilterLayer(view);
   } catch (e) {
     if (token !== renderToken) return;
     if (e.status === 401) { saveSession(null); return render(); }
@@ -590,6 +598,9 @@ async function viewOperations() {
   const catName = (id) => (catById.get(id) || {}).name || "عملية";
   const days = groupByDay(txs);
   const today = toDateString(new Date());
+  // صفوف تفاصيل اليوم بنفس شكل «سجل الحركات» في كشف الحساب، مع الرصيد بعد كل حركة
+  const dates = txs.map((t) => t.date).sort();
+  const ledger = new Map(txs.length ? buildStatement("all", { start: dates[0], end: dates[dates.length - 1] }, "all").rows.map((r) => [r.id, r]) : []);
   let h = `<div class="ops-heading"><div><h1 class="page-title">سجل عملياتك</h1><p class="muted">${opsPeriodLabel()}</p></div><button type="button" class="btn outline small" id="ops-statement">كشف الحساب</button></div>`;
   h += `<div class="ops-period" role="group" aria-label="الفترة">${[["week", "آخر 7 أيام"], ["month", "هذا الشهر"], ["day", "يوم محدد"]].map(([k, l]) => `<button type="button" data-op-period="${k}" aria-pressed="${opsPeriod === k}">${l}</button>`).join("")}</div>`;
   if (opsPeriod === "day") h += `<div class="ops-dayrow"><button type="button" class="close-btn" data-op-step="-1" aria-label="اليوم السابق">›</button><button type="button" class="ops-datebtn" id="ops-date-btn" aria-label="اختر اليوم">${icon("calendar")}<span>${opsPeriodLabel()}</span></button><button type="button" class="close-btn" data-op-step="1" aria-label="اليوم التالي" ${opsDay >= today ? "disabled" : ""}>‹</button></div>`;
@@ -612,7 +623,9 @@ async function viewOperations() {
       const title = t.note || (transfer ? "تحويل" : catName(t.category_id));
       const subtitle = transfer ? "تحويل بين الحسابات" : `${t.note ? catName(t.category_id) : inc ? "عملية دخل" : "عملية يدوية"} · ${timeOf(t.created_at)}`;
       const search = normSearch(`${title} ${subtitle} ${t.amount} ${catName(t.category_id || "")} ${dateSearch}`);
-      h += `<li data-op-kind="${t.kind}" data-search="${esc(search)}"><button type="button" class="ops-item" data-tx="${esc(t.id)}"><span class="ops-item-icon ${inc ? "is-income" : ""}">${transfer ? icon("arrows") : iconFor((catById.get(t.category_id || "") || {}).icon)}</span><span class="ops-item-copy"><b>${esc(title)}</b><small>${esc(subtitle)}</small></span><strong class="num ops-amount ${inc ? "is-income" : ""}" dir="ltr">${inc ? "+" : transfer ? "" : ""}${formatAmount(t.amount)}</strong></button></li>`;
+      // العمليات التي لا تخص حساباً (خارج الرصيد) تظهر بدون رصيد
+      const r = ledger.get(t.id) || { desc: title, category: catName(t.category_id), account: "خارج الحسابات", no: "—", inAmt: inc ? t.amount : null, outAmt: t.kind === "expense" ? t.amount : null, balance: null };
+      h += `<li data-op-kind="${t.kind}" data-search="${esc(search)}"><button type="button" class="ls-tap" data-tx="${esc(t.id)}">${bkRow(r, true)}</button></li>`;
     }
     h += `</ul></section>`;
   }
@@ -855,7 +868,7 @@ function bindHome() {
 function moreRow(href, iconName, title, description, cls = "") {
   return `<a class="more-row ${cls}" href="#${href}"><span class="more-icon">${icon(iconName)}</span><span class="more-copy"><b>${title}</b><small>${description}</small></span><span class="more-arrow">${icon("chevron-left")}</span></a>`;
 }
-const APP_VERSION = 240;
+const APP_VERSION = 250;
 const LAST_BACKUP_KEY = "masroofi-last-backup";
 function downloadFile(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -1370,7 +1383,7 @@ function buildStatement(accountId, range, type) {
       if (inA) run -= amt;
       if (inB) run += amt;
       rows.push({
-        kind: "transfer", date: t.occurred_on,
+        id: t.id, kind: "transfer", date: t.occurred_on,
         desc: isAll ? `تحويل من ${from} إلى ${to}` : inA ? `تحويل إلى ${to}` : `تحويل من ${from}`,
         account: isAll ? "بين حساباتك" : inA ? from : to, category: "تحويل",
         inAmt: !isAll && inB ? amt : null, outAmt: !isAll && inA ? amt : null, balance: round2(run),
@@ -1379,7 +1392,7 @@ function buildStatement(accountId, range, type) {
       run += t.kind === "income" ? amt : -amt;
       const category = catName.get(t.category_id) || "فئة محذوفة";
       rows.push({
-        kind: t.kind, date: t.occurred_on, desc: String(t.note ?? "").trim() || category, account: from, category,
+        id: t.id, kind: t.kind, date: t.occurred_on, desc: String(t.note ?? "").trim() || category, account: from, category,
         inAmt: t.kind === "income" ? amt : null, outAmt: t.kind === "expense" ? amt : null, balance: round2(run),
       });
     }
@@ -1648,10 +1661,14 @@ function bkCategoryBars(rows) {
 }
 const bkRow = (r, all) => {
   const isIn = r.inAmt != null, isOut = !isIn && r.outAmt != null, amount = isIn ? r.inAmt : r.outAmt;
+  // بدون تكرار: لا يُعاد التصنيف إذا كان هو الوصف، ولا كلمة «تحويل» بعد ظهورها كنوع للحركة
+  const transfer = r.kind === "transfer" || (!isIn && !isOut);
+  const title = transfer ? String(r.desc || "").replace(/^تحويل\s+/, "") : r.desc;
+  const details = [transfer || r.category === r.desc ? "" : r.category, all && !(transfer && r.account === "بين حساباتك") ? r.account : "", `رقم ${r.no}`].filter(Boolean).join(" · ");
   return `<article class="ls-row${isIn ? " is-in" : isOut ? " is-out" : ""}">
-    <div class="ls-row-main"><span class="ls-row-kind">${isIn ? "إيراد" : isOut ? "مصروف" : "تحويل"}</span><b>${esc(r.desc) || "—"}</b><small>${esc(r.category)}${all ? ` · ${esc(r.account)}` : ""} · رقم ${esc(r.no)}</small></div>
+    <div class="ls-row-main"><span class="ls-row-kind">${isIn ? "إيراد" : isOut ? "مصروف" : "تحويل"}</span><b>${esc(title) || "—"}</b><small>${esc(details)}</small></div>
     <div class="ls-row-amount num" dir="ltr">${amount == null ? "—" : `${isIn ? "+" : "−"}${formatAmount(amount)}`}</div>
-    <div class="ls-row-balance"><small>الرصيد بعد الحركة</small><b class="num" dir="ltr">${formatAmount(r.balance)}</b></div>
+    <div class="ls-row-balance"><small>الرصيد بعد الحركة</small><b class="num" dir="ltr">${r.balance == null ? "—" : formatAmount(r.balance)}</b></div>
   </article>`;
 };
 const bkGroups = (rows, all) => {
@@ -1676,9 +1693,9 @@ function viewStatementPage() {
       <dl>${figure("الرصيد الافتتاحي", sm.opening)}${figure("صافي الحركة", sm.net)}${figure("إجمالي الدخل", sm.income)}${figure("إجمالي المصروفات", sm.expenses)}</dl>
     </div>
     ${statementNotes(st).map((n) => `<p class="rp-hint">${esc(n)}</p>`).join("")}
+    <div>${extra("تطور الرصيد", bkBalanceChart(sm.opening, st.rows))}${extra("المصروفات حسب التصنيف", bkCategoryBars(st.rows))}${extra("التحويلات", `<dl class="bk-kv">${figure("تحويلات واردة", sm.transfersIn)}${figure("تحويلات صادرة", sm.transfersOut)}</dl>`)}</div>
     <h2 class="rp-title">سجل الحركات</h2>
     <div class="st-ledger">${st.rows.length ? bkGroups(st.rows, st.isAll) : `<p class="bk-empty">لا توجد عمليات في الفترة المحددة</p>`}</div>
-    <div>${extra("تطور الرصيد", bkBalanceChart(sm.opening, st.rows))}${extra("المصروفات حسب التصنيف", bkCategoryBars(st.rows))}${extra("التحويلات", `<dl class="bk-kv">${figure("تحويلات واردة", sm.transfersIn)}${figure("تحويلات صادرة", sm.transfersOut)}</dl>`)}</div>
     <div class="bk-dock"><button type="button" class="bk-cta" id="st-pdf">${icon("download")} تصدير كشف الحساب PDF</button></div>`;
   }
   return `<section class="bk-page rp st" dir="rtl"><h1 class="st-h1">كشف الحساب</h1>${repFiltersHtml(o, valid ? range : null, "st")}${body}</section>`;

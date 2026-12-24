@@ -2992,9 +2992,10 @@ body { position:fixed; inset:0; }
 .fx-cell small{color:var(--muted-fg);font-size:var(--fs-xs)}
 .fx-cell b{font-size:var(--fs-sm);overflow-wrap:anywhere}
 .fx-cell svg{position:absolute;inset-inline-end:.8rem;top:50%;translate:0 -50%;width:1rem;height:1rem;color:var(--primary)}
-.fx-layer{position:fixed;inset:0;z-index:1000;display:flex;align-items:flex-end;justify-content:center}
+.fx-layer{position:fixed;inset:0;z-index:50;display:flex;align-items:flex-end;justify-content:center}
 .fx-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.45);border:0}
-.fx-sheet{position:relative;width:min(100%,32rem);max-height:85%;overflow-y:auto;background:var(--card);border-radius:1.25rem 1.25rem 0 0;padding:0 1rem calc(1rem + env(safe-area-inset-bottom,0px))}
+.fx-backdrop{touch-action:none}
+.fx-sheet{position:relative;width:min(100%,32rem);max-height:85%;overflow-y:auto;overscroll-behavior:contain;background:var(--card);border-radius:1.25rem 1.25rem 0 0;padding:0 1rem calc(1rem + env(safe-area-inset-bottom,0px))}
 .fx-sheet header{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;padding:.9rem 0;background:var(--card);border-bottom:1px solid var(--border)}
 .fx-sheet h2{margin:0;font-family:"El Messiri",serif;font-size:1.2rem}
 .fx-close{min-height:2.75rem;color:var(--primary);font-weight:700}
@@ -3013,3 +3014,13 @@ body { position:fixed; inset:0; }
 .rp-hero header span,.rp-hero p>span,.rp-hero dt,.rp-hero small{color:var(--muted-fg)}
 .rp-meter{background:var(--muted)}
 .rp-meter i{background:var(--primary)}
+
+/* v243 — كشف الحساب والتقارير: زر التصدير أسفل الشاشة، ومساحة عرض أكبر وأعرض */
+.shell.is-plain-page{padding-bottom:calc(4.9rem + env(safe-area-inset-bottom));padding-inline:.9rem}
+.shell.is-plain-page .bk-page{display:flex;flex-direction:column;min-height:100%;padding-bottom:0}
+.shell.is-plain-page .bk-page>*{flex-shrink:0}
+.shell.is-plain-page .bk-dock{margin-top:auto;padding:.5rem 0}
+.ls-tap{display:block;width:100%;text-align:start;color:inherit}
+.ops-items .ls-tap .ls-row{border-bottom:1px solid var(--border)}
+.ops-items li:last-child .ls-row{border-bottom:0}
+.ops-items{gap:0}
