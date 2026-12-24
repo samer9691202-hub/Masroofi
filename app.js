@@ -868,7 +868,7 @@ function bindHome() {
 function moreRow(href, iconName, title, description, cls = "") {
   return `<a class="more-row ${cls}" href="#${href}"><span class="more-icon">${icon(iconName)}</span><span class="more-copy"><b>${title}</b><small>${description}</small></span><span class="more-arrow">${icon("chevron-left")}</span></a>`;
 }
-const APP_VERSION = 250;
+const APP_VERSION = 253;
 const LAST_BACKUP_KEY = "masroofi-last-backup";
 function downloadFile(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -1693,9 +1693,7 @@ function viewStatementPage() {
       <dl>${figure("الرصيد الافتتاحي", sm.opening)}${figure("صافي الحركة", sm.net)}${figure("إجمالي الدخل", sm.income)}${figure("إجمالي المصروفات", sm.expenses)}</dl>
     </div>
     ${statementNotes(st).map((n) => `<p class="rp-hint">${esc(n)}</p>`).join("")}
-    <div>${extra("تطور الرصيد", bkBalanceChart(sm.opening, st.rows))}${extra("المصروفات حسب التصنيف", bkCategoryBars(st.rows))}${extra("التحويلات", `<dl class="bk-kv">${figure("تحويلات واردة", sm.transfersIn)}${figure("تحويلات صادرة", sm.transfersOut)}</dl>`)}</div>
-    <h2 class="rp-title">سجل الحركات</h2>
-    <div class="st-ledger">${st.rows.length ? bkGroups(st.rows, st.isAll) : `<p class="bk-empty">لا توجد عمليات في الفترة المحددة</p>`}</div>
+    <div>${extra("تطور الرصيد", bkBalanceChart(sm.opening, st.rows))}${extra("المصروفات حسب التصنيف", bkCategoryBars(st.rows))}${extra("التحويلات", `<dl class="bk-kv">${figure("تحويلات واردة", sm.transfersIn)}${figure("تحويلات صادرة", sm.transfersOut)}</dl>`)}${extra("سجل الحركات", `<div class="st-ledger">${st.rows.length ? bkGroups(st.rows, st.isAll) : `<p class="bk-empty">لا توجد عمليات في الفترة المحددة</p>`}</div>`)}</div>
     <div class="bk-dock"><button type="button" class="bk-cta" id="st-pdf">${icon("download")} تصدير كشف الحساب PDF</button></div>`;
   }
   return `<section class="bk-page rp st" dir="rtl"><h1 class="st-h1">كشف الحساب</h1>${repFiltersHtml(o, valid ? range : null, "st")}${body}</section>`;
