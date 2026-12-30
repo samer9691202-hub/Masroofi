@@ -914,7 +914,7 @@ function bindHome() {
 function moreRow(href, iconName, title, description, cls = "") {
   return `<a class="more-row ${cls}" href="#${href}"><span class="more-icon">${icon(iconName)}</span><span class="more-copy"><b>${title}</b><small>${description}</small></span><span class="more-arrow">${icon("chevron-left")}</span></a>`;
 }
-const APP_VERSION = 269;
+const APP_VERSION = 276;
 const LAST_BACKUP_KEY = "masroofi-last-backup";
 function downloadFile(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -1327,7 +1327,7 @@ window.addEventListener("hashchange", (e) => {
   const path = (url) => (url.split("#")[1] || "").split("?")[0];
   openedFrom[path(e.newURL)] = path(e.oldURL);
 });
-const PERIOD_OPTIONS = [["today", "اليوم"], ["week", "هذا الأسبوع"], ["month", "هذا الشهر"], ["prev_month", "الشهر السابق"], ["year", "هذه السنة"], ["custom", "فترة مخصصة"]];
+const PERIOD_OPTIONS = [["salary", "دورة الراتب"], ["month", "هذا الشهر"], ["prev_month", "الشهر السابق"], ["last3", "آخر 3 أشهر"], ["year", "هذه السنة"], ["all", "كل العمليات"], ["custom", "فترة مخصصة"]];
 const TYPE_OPTIONS = [["all", "جميع العمليات"], ["income", "الدخل فقط"], ["expense", "المصروفات فقط"], ["transfer", "التحويلات فقط"]];
 const REPORT_OPTIONS = [["full", "الشامل"], ["income", "الدخل"], ["expenses", "المصروفات"], ["performance", "الأداء المالي"], ["accounts", "الحسابات"], ["transfers", "التحويلات"]];
 const DAY_MS = 86400000;
@@ -1355,10 +1355,21 @@ const changeSentence = (cur, prev) => { const c = changePercent(cur, prev); retu
 function periodRange(key, custom = {}) {
   const now = new Date(), y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
   let start, end;
-  if (key === "today") { start = end = toDateString(now); }
-  else if (key === "week") { const back = (now.getDay() - WEEK_START_DAY + 7) % 7; start = toDateString(new Date(y, m, d - back)); end = toDateString(new Date(y, m, d - back + 6)); }
+  if (key === "salary") {
+    // من آخر يوم راتب إلى اليوم السابق للراتب القادم
+    const payday = Number(loadPrefs().payday) || 27;
+    const payOn = (mm) => new Date(y, mm, Math.min(payday, new Date(y, mm + 1, 0).getDate()));
+    const from = now.getDate() >= payOn(m).getDate() ? m : m - 1;
+    const next = payOn(from + 1);
+    start = toDateString(payOn(from)); end = toDateString(new Date(next.getFullYear(), next.getMonth(), next.getDate() - 1));
+  }
+  else if (key === "last3") { start = toDateString(new Date(y, m - 2, 1)); end = toDateString(new Date(y, m + 1, 0)); }
   else if (key === "prev_month") { start = toDateString(new Date(y, m - 1, 1)); end = toDateString(new Date(y, m, 0)); }
   else if (key === "year") { start = `${y}-01-01`; end = `${y}-12-31`; }
+  else if (key === "all") {
+    const dates = db.transactions.map((t) => t.occurred_on).filter(Boolean).sort();
+    start = dates[0] || toDateString(now); end = dates[dates.length - 1] || start;
+  }
   else if (key === "custom") { start = custom.from || ""; end = custom.to || ""; }
   else { start = toDateString(new Date(y, m, 1)); end = toDateString(new Date(y, m + 1, 0)); }
   return { key, start, end };
@@ -1668,8 +1679,8 @@ function statementBlocks(st) {
 }
 
 /* ----- واجهة كشف الحساب (قسم العمليات) ----- */
-let stmtOpts = { account: "all", period: "month", from: "", to: "", type: "all" };
-let repState = { mode: "full", picked: [], open: "", panel: "", type: "full", period: "month", from: "", to: "", account: "all" };
+let stmtOpts = { account: "all", period: "salary", from: "", to: "", type: "all" };
+let repState = { mode: "full", picked: [], open: "", panel: "", type: "full", period: "salary", from: "", to: "", account: "all" };
 function accountOptions(selected) {
   return [`<option value="all"${isAllScope(selected) ? " selected" : ""}>جميع الحسابات</option>`]
     .concat(db.accounts.map((a) => `<option value="${esc(a.id)}"${selected === a.id ? " selected" : ""}>${esc(a.name)}${a.archived ? " (مؤرشف)" : ""}</option>`)).join("");
@@ -1792,7 +1803,7 @@ const CALENDAR_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 function repFiltersHtml(o, range, prefix = "rep") {
   const accounts = [["all", "جميع الحسابات"], ...db.accounts.map((a) => [a.id, `${a.name}${a.archived ? " (مؤرشف)" : ""}`])];
   const account = accounts.find(([id]) => id === o.account) || accounts[0];
-  const period = PERIOD_OPTIONS.find(([k]) => k === o.period) || PERIOD_OPTIONS[2];
+  const period = PERIOD_OPTIONS.find(([k]) => k === o.period) || PERIOD_OPTIONS[0];
   const type = TYPE_OPTIONS.find(([k]) => k === o.type) || TYPE_OPTIONS[0];
   const cell = (key, label, value, note = "") => `<button type="button" class="fx-cell fx-${key}" data-${prefix}-panel="${key}" aria-haspopup="dialog"><small>${label}</small><b>${esc(value)}</b>${note ? `<small>${esc(note)}</small>` : ""}${icon("chevron-down")}</button>`;
   return `<div class="fx-bar${prefix === "st" ? "" : " no-type"}">
@@ -2331,8 +2342,8 @@ async function renderEntry(token) {
         ${st.kind === "transfer"
           ? accRow("من حساب", offeredAccounts, st.fromPicked ? st.account : "", "data-from") + (st.fromPicked ? accRow("إلى حساب", offeredAccounts.filter((a) => a.id !== st.account), st.toAccount, "data-to") : "")
           : offeredAccounts.length > 1 ? accRow(st.kind === "expense" ? "من حساب" : "إلى حساب", offeredAccounts, st.account, "data-from") : ""}
-        <label class="em-row"><span>${st.kind === "expense" ? "اسم المتجر" : "ملاحظة"}</span><input id="f-note" type="text" maxlength="200" placeholder="اختياري" list="em-stores" value="${esc(st.note)}"></label>
-        <datalist id="em-stores">${storeNames.map((n) => `<option value="${esc(n)}"></option>`).join("")}</datalist>
+        <label class="em-row"><span>${st.kind === "expense" ? "اسم المتجر" : "ملاحظة"}</span><input id="f-note" type="text" maxlength="200" placeholder="اختياري" autocomplete="off" value="${esc(st.note)}"></label>
+        ${st.kind === "expense" && storeNames.length ? `<div class="em-accs em-stores" role="group" aria-label="متاجر سابقة">${storeNames.map((n) => `<button type="button" class="ep-chip" data-store="${esc(n)}">${esc(n)}</button>`).join("")}</div>` : ""}
         <input id="f-date" type="hidden" value="${esc(st.date)}">
       </div>
     </section>
@@ -2379,7 +2390,16 @@ async function renderEntry(token) {
   const pickDate = () => openCalendar({ value: st.date, max: today, onPick: (d) => { st.date = d; draw(); } });
   let shownError = null;
   const draw = (focus) => {
+    const rowsSel = ".em-cats, .em-accs";
+    const kept = [...form.querySelectorAll(rowsSel)].map((el) => el.scrollLeft);
     form.innerHTML = body();
+    // يحافظ على موضع السحب بعد إعادة الرسم، ويبهّت الطرف إذا بقي عناصر مخفية
+    form.querySelectorAll(rowsSel).forEach((el, i) => {
+      const mark = () => el.classList.toggle("has-more", Math.abs(el.scrollLeft) + el.clientWidth < el.scrollWidth - 2);
+      el.scrollLeft = kept[i] || 0;
+      el.addEventListener("scroll", mark, { passive: true });
+      requestAnimationFrame(mark);
+    });
     if (st.error && st.error !== shownError) noticePopup(st.error);
     shownError = st.error;
     const pasteBtn = $("#f-paste-bank", form);
@@ -2418,6 +2438,19 @@ async function renderEntry(token) {
     form.querySelectorAll("[data-kind]").forEach((b) => (b.onclick = () => { sync(); if (st.kind !== b.dataset.kind) { st.fromPicked = false; st.toAccount = ""; } st.kind = b.dataset.kind; if (st.kind !== "transfer") st.category = startCat(st.kind); st.error = null; draw(); }));
     const liveAfter = () => { sync(); const el = $("#ep-after", form); if (el) el.innerHTML = afterAll(); };
     const fa = $("#f-amount", form); if (fa) fa.addEventListener("input", liveAfter);
+    // اقتراحات المتاجر السابقة: أزرار ظاهرة تتصفّى أثناء الكتابة
+    const note = $("#f-note", form), stores = $(".em-stores", form);
+    if (note && stores) {
+      const filter = () => {
+        const q = note.value.trim().toLowerCase();
+        stores.querySelectorAll("[data-store]").forEach((b) => (b.hidden = !!q && !b.dataset.store.toLowerCase().includes(q)));
+        stores.hidden = !stores.querySelector("[data-store]:not([hidden])");
+        stores.dispatchEvent(new Event("scroll"));
+      };
+      note.addEventListener("input", filter);
+      stores.querySelectorAll("[data-store]").forEach((b) => (b.onclick = () => { note.value = b.dataset.store; sync(); filter(); }));
+      filter();
+    }
     form.querySelectorAll("[data-cat]").forEach((b) => (b.onclick = () => { sync(); st.category = b.dataset.cat; if (st.error && st.error.startsWith("اختر الفئة")) st.error = null; draw(); }));
     form.querySelectorAll("[data-from]").forEach((b) => (b.onclick = () => { sync(); st.account = b.dataset.from; if (st.kind === "transfer") st.fromPicked = true; if (st.toAccount === st.account) st.toAccount = ""; draw(); }));
     form.querySelectorAll("[data-to]").forEach((b) => (b.onclick = () => { sync(); st.toAccount = b.dataset.to; draw(); }));

@@ -3192,3 +3192,18 @@ body { position:fixed; inset:0; }
 .entry-page .ep-actions{width:auto;flex:none}
 .pgx-spacer{display:none}
 .pgx-top h2{flex:1;text-align:start}
+
+/* 270: تقليل الفراغ أعلى صفحة العملية، وإرجاع الخط الفاصل قبل سطر الحساب */
+.entry-page .pg-bar{margin-top:0}
+.entry-page .em-row~.em-row{border-top:1px solid var(--border)}
+
+/* 271: طرف العنصر التالي يظهر ليعرف المستخدم أن الصف يُسحب */
+.entry-page .em-cats:has(>:nth-child(5)){grid-auto-columns:calc((100% - 2.2rem)/4.4)}
+.entry-page .em-cats.has-more,.entry-page .em-accs.has-more{-webkit-mask-image:linear-gradient(to right,transparent,#000 2.5rem);mask-image:linear-gradient(to right,transparent,#000 2.5rem)}
+
+/* 272: آيفون يكبّر الشاشة عند التركيز على حقل خطه أصغر من 16px */
+.entry-page .em-row #f-note{font-size:16px}
+
+/* 273: أزرار المتاجر السابقة */
+.entry-page .em-stores{padding-bottom:.45rem}
+.entry-page .em-stores[hidden],.entry-page .em-stores [hidden]{display:none}
