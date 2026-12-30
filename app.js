@@ -346,6 +346,19 @@ function toast(msg, kind = "") {
   const el = document.createElement("div"); el.className = "toast " + kind; el.textContent = msg; $("#toasts").appendChild(el);
   setTimeout(() => el.remove(), 3200);
 }
+// تنبيه منبثق في صفحة العملية: يظهر في المنتصف ويختفي من نفسه
+const NOTICES = {
+  "اكتب المبلغ بالأرقام": "أدخل المبلغ",
+  "اختر الفئة قبل الحفظ": "اختر الفئة",
+};
+function noticePopup(msg) {
+  document.querySelector(".notice-pop")?.remove();
+  const el = document.createElement("div"); el.className = "notice-pop"; el.setAttribute("role", "alert");
+  el.innerHTML = `<div class="notice-card"><b>${esc(NOTICES[msg] || msg)}</b></div>`;
+  document.body.appendChild(el);
+  const close = () => { el.classList.add("out"); setTimeout(() => el.remove(), 250); };
+  el.onclick = close; setTimeout(close, 2200);
+}
 function meter(ratio, level, plain) {
   const pct = Math.min(100, Math.max(ratio > 0 ? 3 : 0, Math.round(ratio * 100)));
   return `<div class="meter ${plain ? "plain" : level}"><i style="width:${pct}%"></i></div>`;
@@ -476,6 +489,39 @@ document.addEventListener("click", (e) => { const b = e.target.closest("[data-pi
 // فترة سجل العمليات: آخر 7 أيام أو الشهر الحالي
 let opsPeriod = "week";
 // تقويم بهوية التطبيق (بديل تقويم النظام)
+const time12 = (value) => {
+  const [h, m] = String(value || "00:00").split(":").map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "صباحاً" : "مساءً"}`;
+};
+// اختيار الوقت بعجلة تمرير: الساعة والدقيقة وصباحاً/مساءً
+function openTimePicker({ value, onPick }) {
+  const [h, m] = String(value || "00:00").split(":").map(Number);
+  const two = (n) => String(n).padStart(2, "0");
+  const ROW = 44;
+  const cols = [
+    { label: "الساعة", items: Array.from({ length: 12 }, (_, i) => String(i + 1)), index: (h % 12 || 12) - 1 },
+    { label: "الدقيقة", items: Array.from({ length: 60 }, (_, i) => two(i)), index: m },
+    { label: "الفترة", items: ["صباحاً", "مساءً"], index: h < 12 ? 0 : 1 },
+  ];
+  // ترتيب العرض: الساعة ثم الدقيقة من اليسار، والفترة على يمينهما
+  openSheet(`<h2>اختر الوقت</h2><div class="wh" dir="ltr">${cols.map((c, n) => `<div class="wh-col" data-col="${n}" tabindex="0" role="listbox" aria-label="${c.label}">${c.items.map((t, i) => `<button type="button" class="wh-item" role="option" tabindex="-1" data-i="${i}">${t}</button>`).join("")}</div>`).join("")}</div><div class="cal-foot"><button type="button" class="btn primary" id="wh-ok">تم</button></div>`, (sheet) => {
+    const boxes = [...sheet.querySelectorAll(".wh-col")];
+    const current = (n) => Math.max(0, Math.min(cols[n].items.length - 1, Math.round(boxes[n].scrollTop / ROW)));
+    const mark = (n) => boxes[n].querySelectorAll(".wh-item").forEach((el, i) => el.setAttribute("aria-selected", String(i === current(n))));
+    boxes.forEach((box, n) => {
+      box.scrollTop = cols[n].index * ROW;
+      mark(n);
+      box.addEventListener("scroll", () => mark(n), { passive: true });
+      box.querySelectorAll(".wh-item").forEach((el) => (el.onclick = () => box.scrollTo({ top: Number(el.dataset.i) * ROW, behavior: "smooth" })));
+      box.onkeydown = (e) => { if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); box.scrollTop = (current(n) + (e.key === "ArrowDown" ? 1 : -1)) * ROW; } };
+    });
+    sheet.querySelector("#wh-ok").onclick = () => {
+      const v = `${two(((current(0) + 1) % 12) + current(2) * 12)}:${two(current(1))}`;
+      closeSheet(); onPick(v);
+    };
+  });
+}
+
 function openCalendar({ value, max, title, onPick }) {
   const todayStr = toDateString(new Date());
   let month = (value || todayStr).slice(0, 7);
@@ -868,7 +914,7 @@ function bindHome() {
 function moreRow(href, iconName, title, description, cls = "") {
   return `<a class="more-row ${cls}" href="#${href}"><span class="more-icon">${icon(iconName)}</span><span class="more-copy"><b>${title}</b><small>${description}</small></span><span class="more-arrow">${icon("chevron-left")}</span></a>`;
 }
-const APP_VERSION = 253;
+const APP_VERSION = 269;
 const LAST_BACKUP_KEY = "masroofi-last-backup";
 function downloadFile(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -2242,15 +2288,15 @@ async function renderEntry(token) {
     account: entry ? entry.account_id : defaultChoice(recent[0] && recent[0].account_id, offeredAccounts), toAccount: entry ? entry.to_account_id || "" : "",
     note: entry ? entry.note : "", date: entry ? entry.date : isCur ? today : monthRange(month).start,
     time: entry && entry.created_at && !Number.isNaN(new Date(entry.created_at).getTime()) ? `${pad(new Date(entry.created_at).getHours())}:${pad(new Date(entry.created_at).getMinutes())}` : currentLocalTime,
-    customDate: !!entry && entry.date !== today && entry.date !== yesterday, outsideLimit: !!(entry && entry.outside_limit), error: null, busy: false,
+    customDate: !!entry && entry.date !== today && entry.date !== yesterday, fromPicked: !!entry && entry.kind === "transfer", outsideLimit: !!(entry && entry.outside_limit), error: null, busy: false,
   };
   const kinds = offeredAccounts.length >= 2 ? ["expense", "income", "transfer"] : ["expense", "income"];
   const kindLabel = { expense: "صرفت", income: "وصلني", transfer: "تحويل" };
   const picks = entry ? [] : quickPicks(recent).filter((p) => catsOf("expense").some((c) => c.id === p.category_id)).slice(0, 4);
   const storeNames = entry ? [] : [...new Set(recent.map((t) => (t.note || "").trim()).filter(Boolean))].slice(0, 5);
   const afterText = () => {
-    const a = parseAmount(st.amount), acc = offeredAccounts.find((x) => x.id === st.account);
-    if (a.error || !acc) return "";
+    const a = st.amount ? parseAmount(st.amount) : { value: 0 }, acc = offeredAccounts.find((x) => x.id === st.account);
+    if (a.error || !acc || (st.kind === "transfer" && !st.fromPicked)) return "";
     let base = Number(acc.balance);
     if (entry && entry.account_id === acc.id) base += entry.kind === "income" ? -Number(entry.amount) : Number(entry.amount);
     const after = round2(base + (st.kind === "income" ? a.value : -a.value));
@@ -2258,7 +2304,7 @@ async function renderEntry(token) {
   };
   const dayLeftText = () => {
     if (st.kind !== "expense" || st.outsideLimit || st.date !== today) return "";
-    const a = parseAmount(st.amount); if (a.error) return "";
+    const a = st.amount ? parseAmount(st.amount) : { value: 0 }; if (a.error) return "";
     const others = monthTxs.filter((t) => !(entry && t.id === entry.id));
     const spentTodayE = totalOf(others.filter((t) => t.kind === "expense" && t.date === today && !t.outside_limit));
     const limit = limitFor({ prefs: prefsE, limits: budgetLimits, txs: others, pendingInc });
@@ -2266,28 +2312,36 @@ async function renderEntry(token) {
     const left = round2(limit - spentTodayE - a.value);
     return left >= 0 ? `يبقى لك اليوم <b class="num" dir="ltr">${formatAmount(left)}</b> ${CURRENCY}` : `تتجاوز حدّ اليوم بـ <b class="num neg" dir="ltr">${formatAmount(-left)}</b> ${CURRENCY}`;
   };
-  const afterAll = () => [afterText(), dayLeftText()].filter(Boolean).join("<br>");
+  const afterAll = () => [afterText(), dayLeftText()].filter(Boolean).join(" · ");
   const kindWord = { expense: "المصروف", income: "الدخل", transfer: "التحويل" };
-  const accPicker = (legend, list, value, attr) => `<fieldset class="ep-sec"><legend>${legend}</legend><div class="ep-chips">${list.map((a) => `<button type="button" class="ep-chip" ${attr}="${esc(a.id)}" aria-pressed="${value === a.id}">${esc(a.name)}</button>`).join("")}</div></fieldset>`;
+  const accRow = (label, list, value, attr) => `<div class="em-row" role="group" aria-label="${label}"><span>${label}</span><div class="em-accs">${list.map((a) => `<button type="button" class="ep-chip" ${attr}="${esc(a.id)}" aria-pressed="${value === a.id}">${esc(a.name)}</button>`).join("")}</div></div>`;
+  const dateLabel = () => st.date === today ? "اليوم" : st.date === yesterday ? "أمس" : new Intl.DateTimeFormat("ar", { weekday: "long", day: "numeric", month: "long" }).format(parseDate(st.date));
   const body = () => `
-    <div class="ep-scroll"><div class="ep-kinds" role="group" aria-label="نوع العملية" style="grid-template-columns:repeat(${kinds.length},1fr)">${kinds.map((k) => `<button type="button" data-kind="${k}" aria-pressed="${st.kind === k}">${kindLabel[k]}</button>`).join("")}</div>
-    <section class="ep-amount ${st.kind}">
-      <div class="ep-amount-heading"><span>قيمة العملية</span><small>أدخل المبلغ أو اختر مبلغاً سريعاً</small></div>
-      <div class="ep-amount-row"><input id="f-amount" class="num" inputmode="decimal" autocomplete="off" dir="ltr" placeholder="0" aria-label="المبلغ" value="${esc(st.amount)}"><span>${CURRENCY}</span></div>
-      ${entry ? "" : `<div class="ep-quick">${[5, 10, 20, 50, 100].map((n) => `<button type="button" data-quick="${n}">+${n}</button>`).join("")}${st.amount ? `<button type="button" data-quick="clear" aria-label="مسح المبلغ">مسح</button>` : ""}</div>
-      <div class="ep-paste-tools"><button type="button" class="ep-paste-icon-btn" id="f-paste-bank" aria-label="لصق رسالة البنك" title="لصق رسالة البنك">${icon("clipboard-paste")}<span>لصق رسالة البنك</span></button><span class="ep-paste-hint" id="f-bank-status" aria-live="polite"></span></div>`}
-      <p class="ep-after" id="ep-after">${afterAll()}</p>
+    <div class="ep-scroll"><div class="em-tabs" role="group" aria-label="نوع العملية" style="grid-template-columns:repeat(${kinds.length},1fr)">${kinds.map((k) => `<button type="button" data-kind="${k}" aria-pressed="${st.kind === k}">${kindLabel[k]}</button>`).join("")}</div>
+    <section class="em-card ${st.kind}">
+      <div class="em-head">قيمة العملية (إدخال يدوي)</div>
+      <div class="em-amount"><span>${CURRENCY}</span><input id="f-amount" class="num" inputmode="decimal" autocomplete="off" dir="ltr" placeholder="0" aria-label="المبلغ" value="${esc(st.amount)}"></div>
+      ${entry ? "" : `<div class="em-quick">${[5, 10, 20, 50, 100].map((n) => `<button type="button" data-quick="${n}" dir="ltr">+${n}</button>`).join("")}</div>`}
+      <p class="em-after" id="ep-after">${afterAll()}</p>
+      <div class="em-rows">
+        ${st.kind === "transfer" ? "" : `<button type="button" class="em-row" id="f-cat-row"><span>الفئة</span><b class="${st.category ? "" : "em-empty"}">${st.category ? esc(catName(st.category)) : "اختر فئة"}</b></button>`}
+        <button type="button" class="em-row" id="f-date-btn"><span>التاريخ</span><b>${esc(dateLabel())}</b></button>
+        <button type="button" class="em-row" id="f-time-btn"><span>الوقت</span><b>${time12(st.time || currentLocalTime)}</b></button>
+        <input id="f-time" type="hidden" value="${esc(st.time || currentLocalTime)}">
+        ${st.kind === "transfer"
+          ? accRow("من حساب", offeredAccounts, st.fromPicked ? st.account : "", "data-from") + (st.fromPicked ? accRow("إلى حساب", offeredAccounts.filter((a) => a.id !== st.account), st.toAccount, "data-to") : "")
+          : offeredAccounts.length > 1 ? accRow(st.kind === "expense" ? "من حساب" : "إلى حساب", offeredAccounts, st.account, "data-from") : ""}
+        <label class="em-row"><span>${st.kind === "expense" ? "اسم المتجر" : "ملاحظة"}</span><input id="f-note" type="text" maxlength="200" placeholder="اختياري" list="em-stores" value="${esc(st.note)}"></label>
+        <datalist id="em-stores">${storeNames.map((n) => `<option value="${esc(n)}"></option>`).join("")}</datalist>
+        <input id="f-date" type="hidden" value="${esc(st.date)}">
+      </div>
     </section>
-    ${st.kind === "transfer"
-      ? accPicker("من حساب", offeredAccounts, st.account, "data-from") + accPicker("إلى حساب", offeredAccounts.filter((a) => a.id !== st.account), st.toAccount, "data-to")
-      : `<fieldset class="ep-sec ${st.error && st.error.startsWith("اختر الفئة") ? "missing" : ""}" id="ep-catwrap"><legend>الفئة</legend><div class="ep-cats">${catsOf(st.kind).map((c) => `<button type="button" class="ep-cat" data-cat="${esc(c.id)}" aria-pressed="${st.category === c.id}"><span>${iconFor(c.icon)}</span>${esc(c.name)}</button>`).join("")}</div></fieldset>`}
-    <div class="ep-card"><div class="ep-sec"><label class="ep-label" for="f-note">${st.kind === "expense" ? "اسم المتجر" : "ملاحظة"}</label><input id="f-note" class="ep-input" type="text" maxlength="200" placeholder="اختياري" value="${esc(st.note)}">${st.kind === "expense" && storeNames.length ? `<div class="ep-chips ep-stores">${storeNames.map((n, i) => `<button type="button" class="ep-chip" data-store="${i}" aria-pressed="${st.note.trim() === n}">${esc(n)}</button>`).join("")}</div>` : ""}</div>
-    ${st.kind !== "transfer" && offeredAccounts.length > 1 ? accPicker(st.kind === "expense" ? "من حساب" : "إلى حساب", offeredAccounts, st.account, "data-from") : ""}
-    <div class="ep-sec"><span class="ep-label">التاريخ</span><div class="ep-chips"><button type="button" class="ep-chip" data-date="today" aria-pressed="${st.date === today}">اليوم</button><button type="button" class="ep-chip" data-date="yesterday" aria-pressed="${st.date === yesterday}">أمس</button><button type="button" class="ep-chip" data-date="custom" aria-pressed="${st.customDate}">${st.customDate ? esc(st.date) : "يوم آخر"}</button></div>${st.customDate ? `<button type="button" class="ep-input ep-datebtn" id="f-date-btn">${icon("calendar")}<span>${esc(new Intl.DateTimeFormat("ar", { weekday: "long", day: "numeric", month: "long" }).format(parseDate(st.date)))}</span></button>` : ""}<input id="f-date" type="hidden" value="${esc(st.date)}"><label class="ep-label" for="f-time" style="margin-top:.7rem">الوقت</label><input id="f-time" class="ep-input" type="time" value="${esc(st.time || currentLocalTime)}"><small id="f-time-12" class="ep-paste-hint" aria-live="polite">${esc(formatBankTime12(st.time || currentLocalTime))}</small></div></div>
-    ${st.kind === "expense" ? `<label class="ep-switch"><span><b>خارج الحدّ</b><small>${st.outsideLimit ? "لا يُحسب على حدّ اليوم، لكنه ينقص من الباقي من دخلك." : "يُحسب على حدّ اليوم."}</small></span><input type="checkbox" data-outside ${st.outsideLimit ? "checked" : ""}></label>` : ""}
+    ${entry ? "" : `<button type="button" class="em-paste" id="f-paste-bank">${icon("clipboard-paste")}<span>لصق رسالة البنك</span></button><p class="em-status" id="f-bank-status" aria-live="polite"></p>`}
+    ${st.kind === "transfer" ? "" 
+      : `<fieldset class="ep-sec ${st.error && st.error.startsWith("اختر الفئة") ? "missing" : ""}" id="ep-catwrap"><legend>الفئة</legend><div class="em-cats">${catsOf(st.kind).map((c) => `<button type="button" class="em-cat" data-cat="${esc(c.id)}" aria-pressed="${st.category === c.id}"><span>${iconFor(c.icon)}</span>${esc(c.name)}</button>`).join("")}</div></fieldset>`}
+    ${st.kind === "expense" ? `<label class="em-switch"><span><b>خارج الحدّ</b><small>لا يُحسب على حدّ اليوم</small></span><input type="checkbox" data-outside ${st.outsideLimit ? "checked" : ""}></label>` : ""}
     </div>
-    ${st.error ? `<p class="err ep-err" role="alert">${esc(st.error)}</p>` : ""}
-    <div class="ep-savebar"><button type="submit" class="btn primary" ${st.busy ? "disabled" : ""}>${st.busy ? "جارٍ الحفظ…" : entry ? "حفظ التعديل" : "حفظ " + kindWord[st.kind]}</button></div>`;
+    <div class="em-save"><button type="submit" class="btn primary" ${st.busy ? "disabled" : ""}>${st.busy ? "جارٍ الحفظ…" : entry ? "حفظ التعديل" : "حفظ " + kindWord[st.kind]}</button></div>`;
   const title = entry ? (entry.kind === "income" ? "تعديل الدخل" : entry.kind === "transfer" ? "تعديل التحويل" : "تعديل المصروف") : "أضف عملية";
 
   // الصفحة تُرسم داخل #view، مثل بقية الصفحات، بالعنوان وزر الإغلاق نفسيهما
@@ -2298,14 +2352,6 @@ async function renderEntry(token) {
 
   const form = $("#entry-form", page);
   const sync = () => { st.amount = $("#f-amount", form)?.value ?? st.amount; st.note = $("#f-note", form)?.value ?? st.note; st.date = $("#f-date", form)?.value || st.date; st.time = $("#f-time", form)?.value || st.time; };
-  const formatBankTime12 = (value) => {
-    const match = String(value || "").match(/^(\d{1,2}):(\d{2})$/);
-    if (!match) return "";
-    const hour = Number(match[1]);
-    if (hour > 23 || Number(match[2]) > 59) return "";
-    const period = hour < 12 ? "صباحاً" : "مساءً";
-    return `${hour % 12 || 12}:${match[2]} ${period}`;
-  };
   const parseBankMessage = (raw) => {
     const text = String(raw || "").replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/،/g, ",");
     const amountMatch = text.match(/(?:Debit|Credit|خصم|إيداع|مبلغ)\s*:?\s*(?:QAR\s*)?([+-]?\d+(?:\.\d{1,2})?)/i) || text.match(/QAR\s*([+-]?\d+(?:\.\d{1,2})?)/i);
@@ -2331,8 +2377,11 @@ async function renderEntry(token) {
     return !!amountMatch;
   };
   const pickDate = () => openCalendar({ value: st.date, max: today, onPick: (d) => { st.date = d; draw(); } });
+  let shownError = null;
   const draw = (focus) => {
     form.innerHTML = body();
+    if (st.error && st.error !== shownError) noticePopup(st.error);
+    shownError = st.error;
     const pasteBtn = $("#f-paste-bank", form);
     if (pasteBtn) pasteBtn.onclick = async () => {
       const status = $("#f-bank-status", form);
@@ -2366,20 +2415,15 @@ async function renderEntry(token) {
     };
     form.querySelectorAll("[data-quick]").forEach((b) => (b.onclick = () => { sync(); st.amount = b.dataset.quick === "clear" ? "" : String(round2((Number(normalizeDigits(st.amount)) || 0) + Number(b.dataset.quick))); draw(true); }));
     form.querySelectorAll("[data-pick]").forEach((b) => (b.onclick = () => { sync(); const p = picks[+b.dataset.pick]; st.category = p.category_id; st.note = p.note || ""; st.amount = String(p.amount); draw(); }));
-    form.querySelectorAll("[data-kind]").forEach((b) => (b.onclick = () => { sync(); st.kind = b.dataset.kind; if (st.kind !== "transfer") st.category = startCat(st.kind); st.error = null; draw(); }));
-    form.querySelectorAll("[data-store]").forEach((b) => (b.onclick = () => { sync(); st.note = storeNames[+b.dataset.store]; draw(); }));
-    const timeInput = $("#f-time", form);
-    if (timeInput) timeInput.addEventListener("input", () => {
-      const label = $("#f-time-12", form);
-      if (label) label.textContent = formatBankTime12(timeInput.value);
-    });
+    form.querySelectorAll("[data-kind]").forEach((b) => (b.onclick = () => { sync(); if (st.kind !== b.dataset.kind) { st.fromPicked = false; st.toAccount = ""; } st.kind = b.dataset.kind; if (st.kind !== "transfer") st.category = startCat(st.kind); st.error = null; draw(); }));
     const liveAfter = () => { sync(); const el = $("#ep-after", form); if (el) el.innerHTML = afterAll(); };
     const fa = $("#f-amount", form); if (fa) fa.addEventListener("input", liveAfter);
     form.querySelectorAll("[data-cat]").forEach((b) => (b.onclick = () => { sync(); st.category = b.dataset.cat; if (st.error && st.error.startsWith("اختر الفئة")) st.error = null; draw(); }));
-    form.querySelectorAll("[data-from]").forEach((b) => (b.onclick = () => { sync(); st.account = b.dataset.from; if (st.toAccount === st.account) st.toAccount = ""; draw(); }));
+    form.querySelectorAll("[data-from]").forEach((b) => (b.onclick = () => { sync(); st.account = b.dataset.from; if (st.kind === "transfer") st.fromPicked = true; if (st.toAccount === st.account) st.toAccount = ""; draw(); }));
     form.querySelectorAll("[data-to]").forEach((b) => (b.onclick = () => { sync(); st.toAccount = b.dataset.to; draw(); }));
-    form.querySelectorAll("[data-date]").forEach((b) => (b.onclick = () => { sync(); if (b.dataset.date === "today") { st.date = today; st.customDate = false; } else if (b.dataset.date === "yesterday") { st.date = yesterday; st.customDate = false; } else { st.customDate = true; draw(); pickDate(); return; } draw(); }));
-    const fdb = $("#f-date-btn", form); if (fdb) fdb.onclick = pickDate;
+    const ft = $("#f-time-btn", form); if (ft) ft.onclick = () => { sync(); openTimePicker({ value: st.time || currentLocalTime, onPick: (v) => { st.time = v; draw(); } }); };
+    const fdb = $("#f-date-btn", form); if (fdb) fdb.onclick = () => { sync(); pickDate(); };
+    const fcr = $("#f-cat-row", form); if (fcr) fcr.onclick = () => $("#ep-catwrap", form).scrollIntoView({ block: "center", behavior: "smooth" });
     form.querySelectorAll("[data-outside]").forEach((b) => (b.onclick = () => { sync(); st.outsideLimit = !st.outsideLimit; draw(); }));
     if (st.error && st.error.startsWith("اختر الفئة")) { const c = $("#ep-catwrap", form); if (c) c.scrollIntoView({ block: "nearest" }); }
     if (focus && !entry) { const x = $("#f-amount", form); if (x) x.focus(); }
@@ -2387,6 +2431,7 @@ async function renderEntry(token) {
   const delBtn = $("#f-del", page); if (delBtn) delBtn.onclick = () => { sync(); confirmDelete(entry, form, st, draw); };
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault(); sync();
+    shownError = null;
     const a = parseAmount(st.amount); if (a.error) { st.error = a.error; return draw(); }
     if (!st.account) { st.error = "اختر الحساب"; return draw(); }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(st.date)) { st.error = "اختر التاريخ"; return draw(); }
@@ -2395,6 +2440,7 @@ async function renderEntry(token) {
     const input = { kind: st.kind, amount: a.value, account_id: st.account, note: st.note.trim(), occurred_on: st.date,
       created_at: Number.isNaN(localTransactionDate.getTime()) ? nowIso() : localTransactionDate.toISOString() };
     if (st.kind === "transfer") {
+      if (!st.fromPicked) { st.error = "اختر الحساب المحوّل منه"; return draw(); }
       if (!st.toAccount) { st.error = "اختر الحساب المستلم"; return draw(); }
       if (st.toAccount === st.account) { st.error = "اختر حسابين مختلفين للتحويل"; return draw(); }
       input.to_account_id = st.toAccount;
@@ -2683,7 +2729,10 @@ function openAccount(account = null) {
       if (n) { if (n.tagName === "INPUT") n.value = st.name; else n.textContent = st.name.trim() || "اسم الحساب"; }
       if (a) a.textContent = amountText();
     };
+    let shownError = null;
     const draw = () => {
+      if (st.error && st.error !== shownError) noticePopup(st.error);
+      shownError = st.error;
       form.innerHTML = `
         <div class="acc2-wrap">
           <div class="acc2-hero">
@@ -2692,13 +2741,12 @@ function openAccount(account = null) {
               </span>
             </div>
           </div>
-          <div class="acc2-fields acc2-fields-card">
-            <label class="acc2-field"><span class="acc2-ficon" aria-hidden="true">${svgI('<path d="M14.5 5.5l4 4M4 20l1-4.5L16 4.5a2.1 2.1 0 0 1 3 0l.5.5a2.1 2.1 0 0 1 0 3L8.5 19z"/>')}</span><span class="acc2-fbody"><span class="acc2-flabel">اسم الحساب</span><input id="a-name" class="acc2-finput" type="text" maxlength="40" placeholder="مثال: الراتب" value="${esc(st.name)}" autocomplete="off"></span></label>
-            <label class="acc2-field acc2-field-amount"><span class="acc2-ficon" aria-hidden="true">${svgI('<ellipse cx="12" cy="6.5" rx="7" ry="3"/><path d="M5 6.5v11c0 1.7 3.1 3 7 3s7-1.3 7-3v-11M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>')}</span><span class="acc2-fbody"><span class="acc2-flabel">الرصيد الحالي</span><span class="acc2-finput-row"><input id="a-open" class="acc2-finput num" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" dir="ltr" value="${esc(st.opening)}"><span class="acc2-cur">${CURRENCY}</span></span></span></label>
+          <div class="am-card">
+            <label class="am-row"><span>اسم الحساب</span><input id="a-name" type="text" maxlength="40" placeholder="مثال: الراتب" value="${esc(st.name)}" autocomplete="off"></label>
+            <label class="am-row"><span>الرصيد الحالي</span><span class="am-money"><input id="a-open" class="num" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" dir="ltr" value="${esc(st.opening)}"><small>${CURRENCY}</small></span></label>
           </div>
-          <div class="acc2-block"><span class="acc2-cap">نوع الحساب</span><div class="acc2-kinds" role="group" aria-label="نوع الحساب">${ACCOUNT_KINDS.map(([id, l]) => `<button type="button" class="acc2-kind" data-k="${id}" aria-pressed="${st.kind === id}"><span class="acc2-kind-icon">${ACC_ICON[id] || ACC_ICON.wallet}</span><span class="acc2-kind-name">${esc(l)}</span><span class="acc2-kind-check" aria-hidden="true">${icon("check")}</span></button>`).join("")}</div></div>
-          <p class="acc2-note">لن يُحسب الرصيد الافتتاحي دخلاً، بل رصيداً سابقاً للحساب.</p>
-          ${st.error ? `<p class="acc2-err" role="alert">${esc(st.error)}</p>` : ""}
+          <div class="am-block"><span class="am-cap">نوع الحساب</span><div class="am-kinds" role="group" aria-label="نوع الحساب">${ACCOUNT_KINDS.map(([id, l]) => `<button type="button" class="am-kind" data-k="${id}" aria-pressed="${st.kind === id}">${ACC_ICON[id] || ACC_ICON.wallet}<span>${esc(l)}</span></button>`).join("")}</div></div>
+          <p class="am-note">لن يُحسب الرصيد الافتتاحي دخلاً، بل رصيداً سابقاً للحساب.</p>
         </div>
         <div class="acc2-foot">${!isNew && (account.archived || activeCount > 1) ? `<button type="button" class="acc2-archive" id="a-arch" ${st.busy ? "disabled" : ""}>${account.archived ? "إعادة الحساب" : "أرشفة"}</button>` : ""}<button type="submit" class="acc2-save" ${st.busy ? "disabled" : ""}>${st.busy ? "جارٍ الحفظ…" : isNew ? "إضافة الحساب" : "حفظ التعديلات"}</button></div>`;
       form.querySelectorAll("[data-k]").forEach((b) => (b.onclick = () => { sync(); st.kind = b.dataset.k; st.error = null; draw(); }));
@@ -2715,6 +2763,7 @@ function openAccount(account = null) {
     };
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault(); sync();
+      shownError = null;
       const name = st.name.trim();
       if (!name) { st.error = "اكتب اسم الحساب"; return draw(); }
       if (name.length > 40) { st.error = "اسم الحساب طويل جداً"; return draw(); }
