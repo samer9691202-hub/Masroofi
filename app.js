@@ -2235,11 +2235,13 @@ async function renderEntry(token) {
   const prefsE = loadPrefs();
   const yesterdayDate = new Date(); yesterdayDate.setDate(yesterdayDate.getDate() - 1);
   const yesterday = toDateString(yesterdayDate);
+  const nowForNewEntry = new Date();
+  const currentLocalTime = `${pad(nowForNewEntry.getHours())}:${pad(nowForNewEntry.getMinutes())}`;
   const st = {
     kind: entry ? entry.kind : "expense", amount: entry ? String(entry.amount) : "", category: entry ? entry.category_id || "" : startCat("expense"),
     account: entry ? entry.account_id : defaultChoice(recent[0] && recent[0].account_id, offeredAccounts), toAccount: entry ? entry.to_account_id || "" : "",
     note: entry ? entry.note : "", date: entry ? entry.date : isCur ? today : monthRange(month).start,
-    time: entry && entry.created_at && !Number.isNaN(new Date(entry.created_at).getTime()) ? `${pad(new Date(entry.created_at).getHours())}:${pad(new Date(entry.created_at).getMinutes())}` : "12:00",
+    time: entry && entry.created_at && !Number.isNaN(new Date(entry.created_at).getTime()) ? `${pad(new Date(entry.created_at).getHours())}:${pad(new Date(entry.created_at).getMinutes())}` : currentLocalTime,
     customDate: !!entry && entry.date !== today && entry.date !== yesterday, outsideLimit: !!(entry && entry.outside_limit), error: null, busy: false,
   };
   const kinds = offeredAccounts.length >= 2 ? ["expense", "income", "transfer"] : ["expense", "income"];
@@ -2281,7 +2283,7 @@ async function renderEntry(token) {
       : `<fieldset class="ep-sec ${st.error && st.error.startsWith("اختر الفئة") ? "missing" : ""}" id="ep-catwrap"><legend>الفئة</legend><div class="ep-cats">${catsOf(st.kind).map((c) => `<button type="button" class="ep-cat" data-cat="${esc(c.id)}" aria-pressed="${st.category === c.id}"><span>${iconFor(c.icon)}</span>${esc(c.name)}</button>`).join("")}</div></fieldset>`}
     <div class="ep-card"><div class="ep-sec"><label class="ep-label" for="f-note">${st.kind === "expense" ? "اسم المتجر" : "ملاحظة"}</label><input id="f-note" class="ep-input" type="text" maxlength="200" placeholder="اختياري" value="${esc(st.note)}">${st.kind === "expense" && storeNames.length ? `<div class="ep-chips ep-stores">${storeNames.map((n, i) => `<button type="button" class="ep-chip" data-store="${i}" aria-pressed="${st.note.trim() === n}">${esc(n)}</button>`).join("")}</div>` : ""}</div>
     ${st.kind !== "transfer" && offeredAccounts.length > 1 ? accPicker(st.kind === "expense" ? "من حساب" : "إلى حساب", offeredAccounts, st.account, "data-from") : ""}
-    <div class="ep-sec"><span class="ep-label">التاريخ</span><div class="ep-chips"><button type="button" class="ep-chip" data-date="today" aria-pressed="${st.date === today}">اليوم</button><button type="button" class="ep-chip" data-date="yesterday" aria-pressed="${st.date === yesterday}">أمس</button><button type="button" class="ep-chip" data-date="custom" aria-pressed="${st.customDate}">${st.customDate ? esc(st.date) : "يوم آخر"}</button></div>${st.customDate ? `<button type="button" class="ep-input ep-datebtn" id="f-date-btn">${icon("calendar")}<span>${esc(new Intl.DateTimeFormat("ar", { weekday: "long", day: "numeric", month: "long" }).format(parseDate(st.date)))}</span></button>` : ""}<input id="f-date" type="hidden" value="${esc(st.date)}"><label class="ep-label" for="f-time" style="margin-top:.7rem">الوقت</label><input id="f-time" class="ep-input" type="time" value="${esc(st.time || "12:00")}"><small id="f-time-12" class="ep-paste-hint" aria-live="polite">${esc(formatBankTime12(st.time || "12:00"))}</small></div></div>
+    <div class="ep-sec"><span class="ep-label">التاريخ</span><div class="ep-chips"><button type="button" class="ep-chip" data-date="today" aria-pressed="${st.date === today}">اليوم</button><button type="button" class="ep-chip" data-date="yesterday" aria-pressed="${st.date === yesterday}">أمس</button><button type="button" class="ep-chip" data-date="custom" aria-pressed="${st.customDate}">${st.customDate ? esc(st.date) : "يوم آخر"}</button></div>${st.customDate ? `<button type="button" class="ep-input ep-datebtn" id="f-date-btn">${icon("calendar")}<span>${esc(new Intl.DateTimeFormat("ar", { weekday: "long", day: "numeric", month: "long" }).format(parseDate(st.date)))}</span></button>` : ""}<input id="f-date" type="hidden" value="${esc(st.date)}"><label class="ep-label" for="f-time" style="margin-top:.7rem">الوقت</label><input id="f-time" class="ep-input" type="time" value="${esc(st.time || currentLocalTime)}"><small id="f-time-12" class="ep-paste-hint" aria-live="polite">${esc(formatBankTime12(st.time || currentLocalTime))}</small></div></div>
     ${st.kind === "expense" ? `<label class="ep-switch"><span><b>خارج الحدّ</b><small>${st.outsideLimit ? "لا يُحسب على حدّ اليوم، لكنه ينقص من الباقي من دخلك." : "يُحسب على حدّ اليوم."}</small></span><input type="checkbox" data-outside ${st.outsideLimit ? "checked" : ""}></label>` : ""}
     </div>
     ${st.error ? `<p class="err ep-err" role="alert">${esc(st.error)}</p>` : ""}
@@ -2389,7 +2391,7 @@ async function renderEntry(token) {
     if (!st.account) { st.error = "اختر الحساب"; return draw(); }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(st.date)) { st.error = "اختر التاريخ"; return draw(); }
     if (st.note.trim().length > 200) { st.error = "اسم المتجر طويل جداً"; return draw(); }
-    const localTransactionDate = new Date(`${st.date}T${st.time || "12:00"}:00`);
+    const localTransactionDate = new Date(`${st.date}T${st.time || currentLocalTime}:00`);
     const input = { kind: st.kind, amount: a.value, account_id: st.account, note: st.note.trim(), occurred_on: st.date,
       created_at: Number.isNaN(localTransactionDate.getTime()) ? nowIso() : localTransactionDate.toISOString() };
     if (st.kind === "transfer") {
